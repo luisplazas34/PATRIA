@@ -1,0 +1,1883 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PATRIA: Prospectiva de Análisis Territorial de Redes con IA</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/vis-network/9.1.2/dist/vis-network.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background: linear-gradient(135deg, #1e3a8a 0%, #1e40af 50%, #2563eb 100%);
+            min-height: 100vh;
+            color: #334155;
+            overscroll-behavior: none;
+        }
+        .glassmorphism {
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+        }
+        .network-container {
+            background: linear-gradient(135deg, rgb(248, 250, 252) 0%, rgb(226, 232, 240) 100%);
+            border: 2px solid rgba(255, 255, 255, 0.3);
+        }
+        .toggle-btn {
+            cursor: pointer;
+            user-select: none;
+            transition: all 0.3s ease;
+            position: relative;
+        }
+        .toggle-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.2);
+        }
+        .toggle-btn.active {
+            background: linear-gradient(135deg, #3b82f6, #1d4ed8) !important;
+            color: white !important;
+            border-color: #3b82f6 !important;
+            box-shadow: 0 0 20px rgba(59, 130, 246, 0.5) !important;
+        }
+        .toggle-btn.active::after {
+            content: "✓";
+            position: absolute;
+            top: -8px;
+            right: -8px;
+            background: #10b981;
+            color: white;
+            border-radius: 50%;
+            width: 20px;
+            height: 20px;
+            font-size: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+        }
+        .control-btn:hover {
+            transform: scale(1.05);
+        }
+        .modal-overlay {
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+        }
+        .modal-overlay.active {
+            visibility: visible !important;
+            opacity: 1 !important;
+        }
+        .pulse-loading {
+            animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+        }
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+        .info-panel {
+            transition: all 0.4s ease-in-out;
+            max-height: 0;
+            overflow: hidden;
+            opacity: 0;
+        }
+        .info-panel.active {
+            max-height: 600px;
+            opacity: 1;
+        }
+        .verification-badge {
+            background: linear-gradient(135deg, #10b981, #059669);
+            color: white;
+            padding: 4px 12px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: bold;
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+        }
+        .search-container {
+            position: relative;
+            width: 100%;
+        }
+        .search-input {
+            transition: all 0.3s ease;
+            background: rgba(255, 255, 255, 0.9);
+            border: 2px solid transparent;
+        }
+        .search-input:focus {
+            background: rgba(255, 255, 255, 1);
+            border-color: #3b82f6;
+            box-shadow: 0 0 20px rgba(59, 130, 246, 0.3);
+        }
+        .dropdown-container {
+            position: relative;
+        }
+        .dropdown-menu {
+            position: absolute;
+            top: 100%;
+            left: 0;
+            right: 0;
+            background: rgba(255, 255, 255, 0.98);
+            backdrop-filter: blur(16px);
+            border: 1px solid rgba(59, 130, 246, 0.2);
+            border-radius: 12px;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.15);
+            z-index: 1000;
+            max-height: 300px;
+            overflow-y: auto;
+            display: none;
+        }
+        .dropdown-menu.active {
+            display: block;
+            animation: dropdownAppear 0.3s ease-out;
+        }
+        @keyframes dropdownAppear {
+            from {
+                opacity: 0;
+                transform: translateY(-10px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+        .dropdown-item {
+            padding: 12px 16px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            border-bottom: 1px solid rgba(0, 0, 0, 0.05);
+        }
+        .dropdown-item:hover {
+            background: rgba(59, 130, 246, 0.1);
+            color: #3b82f6;
+        }
+        .dropdown-item:last-child {
+            border-bottom: none;
+        }
+        .search-results {
+            position: absolute;
+            top: 100%;
+            left: 0;
+            right: 0;
+            background: rgba(255, 255, 255, 0.98);
+            backdrop-filter: blur(16px);
+            border: 1px solid rgba(59, 130, 246, 0.2);
+            border-radius: 12px;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.15);
+            z-index: 1000;
+            max-height: 400px;
+            overflow-y: auto;
+            display: none;
+        }
+        .search-results.active {
+            display: block;
+            animation: searchAppear 0.3s ease-out;
+        }
+        @keyframes searchAppear {
+            from {
+                opacity: 0;
+                transform: translateY(-5px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+        .search-result-item {
+            padding: 12px 16px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            border-bottom: 1px solid rgba(0, 0, 0, 0.05);
+        }
+        .search-result-item:hover {
+            background: rgba(59, 130, 246, 0.1);
+        }
+        .search-result-item:last-child {
+            border-bottom: none;
+        }
+        .highlight {
+            background: rgba(255, 193, 7, 0.3);
+            font-weight: bold;
+            padding: 1px 2px;
+            border-radius: 2px;
+        }
+        .navigation-section {
+            background: linear-gradient(135deg, rgba(59, 130, 246, 0.1), rgba(29, 78, 216, 0.1));
+            border: 2px solid rgba(59, 130, 246, 0.2);
+            border-radius: 16px;
+            padding: 20px;
+            margin-bottom: 20px;
+        }
+        .advanced-controls {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+            margin-bottom: 20px;
+        }
+        @media (max-width: 768px) {
+            .advanced-controls {
+                grid-template-columns: 1fr;
+            }
+        }
+        .filter-badge {
+            background: linear-gradient(135deg, #f59e0b, #d97706);
+            color: white;
+            padding: 4px 8px;
+            border-radius: 20px;
+            font-size: 11px;
+            font-weight: bold;
+        }
+        .center-badge {
+            background: linear-gradient(135deg, #10b981, #059669);
+            color: white;
+            padding: 4px 8px;
+            border-radius: 20px;
+            font-size: 11px;
+            font-weight: bold;
+        }
+        .network-info-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 12px 20px;
+            background: linear-gradient(135deg, rgba(255, 255, 255, 0.9), rgba(248, 250, 252, 0.9));
+            border-radius: 12px;
+            margin-bottom: 15px;
+            border: 1px solid rgba(59, 130, 246, 0.2);
+        }
+        .connection-highlight {
+            border: 3px solid #f59e0b;
+            border-radius: 10px;
+            padding: 8px;
+            background: rgba(245, 158, 11, 0.1);
+            animation: highlight-pulse 2s ease-in-out infinite;
+        }
+        @keyframes highlight-pulse {
+            0%, 100% { box-shadow: 0 0 0 rgba(245, 158, 11, 0.4); }
+            50% { box-shadow: 0 0 20px rgba(245, 158, 11, 0.6); }
+        }
+        .patria-title {
+            background: linear-gradient(135deg, #1e40af, #3b82f6, #60a5fa);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            text-shadow: 0 4px 8px rgba(30, 64, 175, 0.3);
+        }
+        .patria-subtitle {
+            color: #475569;
+            text-shadow: 0 2px 4px rgba(71, 85, 105, 0.1);
+        }
+        .central-node-glow {
+            box-shadow: 0 0 30px rgba(255, 195, 0, 0.8), 0 0 60px rgba(255, 195, 0, 0.4);
+            animation: centralPulse 3s ease-in-out infinite;
+        }
+        @keyframes centralPulse {
+            0%, 100% { 
+                box-shadow: 0 0 30px rgba(255, 195, 0, 0.8), 0 0 60px rgba(255, 195, 0, 0.4);
+            }
+            50% { 
+                box-shadow: 0 0 40px rgba(255, 195, 0, 1), 0 0 80px rgba(255, 195, 0, 0.6);
+            }
+        }
+        .patria-logo {
+            height: 70px;
+            width: auto;
+            filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.1));
+            transition: transform 0.3s ease;
+        }
+        .patria-logo:hover {
+            transform: scale(1.05);
+        }
+        .header-container {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 25px;
+            margin-bottom: 20px;
+        }
+        .title-section {
+            text-align: left;
+        }
+        .sparkle {
+            animation: sparkle 2s ease-in-out infinite;
+        }
+        @keyframes sparkle {
+            0%, 100% { opacity: 0.5; transform: scale(1); }
+            50% { opacity: 1; transform: scale(1.1); }
+        }
+        @media (max-width: 768px) {
+            .header-container {
+                flex-direction: column;
+                gap: 15px;
+            }
+            .title-section {
+                text-align: center;
+            }
+            .patria-logo {
+                height: 60px;
+            }
+        }
+    </style>
+<link rel="stylesheet" href="/index.css">
+</head>
+<body class="p-4 flex justify-center items-center min-h-screen">
+    <div class="container w-full max-w-7xl glassmorphism rounded-3xl shadow-2xl p-8 border border-white border-opacity-20 flex flex-col gap-6">
+        <div class="text-center">
+            <div class="header-container">
+                <!-- Logo SVG PATRIA Personalizado -->
+                <svg class="patria-logo" viewBox="0 0 120 70" xmlns="http://www.w3.org/2000/svg">
+                    <defs>
+                        <linearGradient id="blueGradient" x1="0%" y1="0%" x2="100%" y2="100%">
+                            <stop offset="0%" style="stop-color:#1e40af;stop-opacity:1" />
+                            <stop offset="100%" style="stop-color:#3b82f6;stop-opacity:1" />
+                        </linearGradient>
+                        <linearGradient id="goldGradient" x1="0%" y1="0%" x2="100%" y2="100%">
+                            <stop offset="0%" style="stop-color:#fbbf24;stop-opacity:1" />
+                            <stop offset="100%" style="stop-color:#f59e0b;stop-opacity:1" />
+                        </linearGradient>
+                        <filter id="glow">
+                            <feGaussianBlur stdDeviation="2" result="coloredBlur"/>
+                            <feMerge> 
+                                 <feMergeNode in="coloredBlur"/>
+                                <feMergeNode in="SourceGraphic"/>
+                            </feMerge>
+                        </filter>
+                    </defs>
+                    <!-- Red de nodos (representando redes territoriales) -->
+                    <g transform="translate(10,10)">
+                        <!-- Conexiones entre nodos -->
+                        <line x1="20" y1="25" x2="40" y2="15" stroke="url(#blueGradient)" stroke-width="2" opacity="0.7"/>
+                        <line x1="40" y1="15" x2="60" y2="25" stroke="url(#blueGradient)" stroke-width="2" opacity="0.7"/>
+                        <line x1="20" y1="25" x2="30" y2="40" stroke="url(#blueGradient)" stroke-width="2" opacity="0.7"/>
+                        <line x1="40" y1="15" x2="50" y2="35" stroke="url(#blueGradient)" stroke-width="2" opacity="0.7"/>
+                        <line x1="60" y1="25" x2="50" y2="35" stroke="url(#blueGradient)" stroke-width="2" opacity="0.7"/>
+                        <line x1="30" y1="40" x2="50" y2="35" stroke="url(#blueGradient)" stroke-width="2" opacity="0.7"/>
+                        <!-- Nodos de la red -->
+                        <circle cx="20" cy="25" r="4" fill="url(#blueGradient)" filter="url(#glow)"/>
+                        <circle cx="40" cy="15" r="5" fill="url(#goldGradient)" filter="url(#glow)"/> <!-- Nodo central destacado -->
+                        <circle cx="60" cy="25" r="4" fill="url(#blueGradient)" filter="url(#glow)"/>
+                        <circle cx="30" cy="40" r="3.5" fill="#22c55e" filter="url(#glow)"/>
+                        <circle cx="50" cy="35" r="3.5" fill="#22c55e" filter="url(#glow)"/>
+                    </g>
+                    <!-- Elementos de IA (estrellas/brillos) -->
+                    <g class="sparkle">
+                        <polygon points="85,20 87,15 89,20 94,20 90,24 92,29 87,25 82,29 84,24 80,20" fill="url(#goldGradient)" filter="url(#glow)"/>
+                    </g>
+                    <g class="sparkle" style="animation-delay: 0.5s;">
+                        <polygon points="95,35 96.5,32 98,35 101,35 98.5,37.5 100,40.5 96.5,38 93,40.5 94.5,37.5 92,35" fill="url(#goldGradient)" filter="url(#glow)"/>
+                    </g>
+                    <g class="sparkle" style="animation-delay: 1s;">
+                        <polygon points="90,10 91,8 92,10 94,10 92.5,11.5 93,13.5 91,12 89,13.5 89.5,11.5 88,10" fill="url(#goldGradient)" filter="url(#glow)"/>
+                    </g>
+                </svg>
+                <div class="title-section">
+                    <h1 class="text-5xl font-bold patria-title drop-shadow-md mb-2">
+                        PATRIA
+                    </h1>
+                    <h2 class="text-xl font-semibold patria-subtitle mb-3">
+                        🧠 Prospectiva de Análisis Territorial de Redes con IA
+                    </h2>
+                </div>
+            </div>
+            <div class="text-sm text-blue-700 font-medium mb-2">
+                Sistema Avanzado de Navegación y Exploración - UNAD ZCORI
+            </div>
+            <div id="activeFiltersCounter" class="text-sm text-indigo-600 mt-2 font-medium">
+                Filtros activos: <span id="filterCount">0</span> | Nodos visibles: <span id="nodeCount">0</span> | Conexiones: <span id="edgeCount">0</span>
+            </div>
+            <div class="verification-badge mt-2 connection-highlight">
+                ✨ <span id="verificationStatus">PATRIA - Sistema de análisis territorial listo</span>
+            </div>
+        </div>
+
+        <!-- Barra de Información de Red Activa -->
+        <div id="networkInfoBar" class="network-info-bar" style="display: none;">
+            <div class="flex items-center gap-3">
+                <span class="text-lg font-bold text-indigo-800" id="activeNetworkName"></span>
+                <span class="center-badge" id="activeNetworkCenter"></span>
+            </div>
+            <div class="flex items-center gap-2">
+                <span class="filter-badge" id="activeNetworkStats"></span>
+                <button onclick="clearSpecificSelection()" class="text-red-500 hover:text-red-700 font-bold text-xl">&times;</button>
+            </div>
+        </div>
+
+        <!-- Sección de Navegación Avanzada -->
+        <div class="navigation-section">
+            <h3 class="text-xl font-bold text-blue-800 mb-4 text-center">🎯 Navegación Territorial Inteligente</h3>
+            <div class="advanced-controls">
+                <!-- Selector por Centro -->
+                <div class="dropdown-container">
+                    <label class="block text-sm font-semibold text-gray-700 mb-2">📍 Explorar por Centro:</label>
+                    <div class="relative">
+                        <button id="centerSelector" class="w-full search-input rounded-lg px-4 py-3 text-left border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 flex justify-between items-center">
+                            <span id="centerSelectorText">Seleccionar Centro...</span>
+                            <svg class="w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
+                            </svg>
+                        </button>
+                        <div id="centerDropdown" class="dropdown-menu">
+                            <!-- Items se generan dinámicamente -->
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Búsqueda por Palabra Clave -->
+                <div class="search-container">
+                    <label class="block text-sm font-semibold text-gray-700 mb-2">🔍 Búsqueda con IA:</label>
+                    <div class="relative">
+                        <input 
+                              type="text" 
+                              id="searchInput" 
+                              class="search-input w-full rounded-lg px-4 py-3 pr-12 border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                              placeholder="Buscar redes, actores, sectores..."
+                            autocomplete="off"
+                        >
+                        <div class="absolute inset-y-0 right-0 flex items-center pr-3">
+                            <svg class="w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path>
+                            </svg>
+                        </div>
+                        <div id="searchResults" class="search-results">
+                            <!-- Resultados se generan dinámicamente -->
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Botones Toggle Independientes -->
+        <div class="toggle-container flex flex-wrap justify-center gap-3 text-sm text-gray-600 mb-4">
+            <button class="toggle-btn flex items-center bg-white bg-opacity-70 px-4 py-2 rounded-full shadow-md border-2 border-gray-300 relative" 
+                     onclick="toggleFilter('unad')" data-filter="unad">
+                <div class="w-4 h-4 rounded-full mr-2 shadow-sm central-node-glow" style="background-color: #FFC300;"></div>
+                <span class="font-medium">UNAD Central</span>
+            </button>
+            <button class="toggle-btn flex items-center bg-white bg-opacity-70 px-4 py-2 rounded-full shadow-md border-2 border-gray-300 relative" 
+                     onclick="toggleFilter('centro')" data-filter="centro">
+                <div class="w-4 h-4 rounded-full mr-2 shadow-sm" style="background-color: #22c55e;"></div>
+                <span class="font-medium">Centros (<span id="centroCount">7</span>)</span>
+            </button>
+            <button class="toggle-btn flex items-center bg-white bg-opacity-70 px-4 py-2 rounded-full shadow-md border-2 border-gray-300 relative" 
+                     onclick="toggleFilter('redExterna')" data-filter="redExterna">
+                <div class="w-4 h-4 rounded-full mr-2 shadow-sm" style="background-color: #3b82f6;"></div>
+                <span class="font-medium">Redes Externas (<span id="redExternaCount">40</span>)</span>
+            </button>
+            <button class="toggle-btn flex items-center bg-white bg-opacity-70 px-4 py-2 rounded-full shadow-md border-2 border-gray-300 relative" 
+                     onclick="toggleFilter('redInterna')" data-filter="redInterna">
+                <div class="w-4 h-4 rounded-full mr-2 shadow-sm" style="background-color: #f59e0b;"></div>
+                <span class="font-medium">Redes Internas (<span id="redInternaCount">21</span>)</span>
+            </button>
+            <button class="toggle-btn flex items-center bg-white bg-opacity-70 px-4 py-2 rounded-full shadow-md border-2 border-gray-300 relative" 
+                     onclick="toggleFilter('Sector Público')" data-filter="Sector Público">
+                <div class="w-4 h-4 rounded-full mr-2 shadow-sm" style="background-color: #dc2626;"></div>
+                <span class="font-medium">Sector Público</span>
+            </button>
+            <button class="toggle-btn flex items-center bg-white bg-opacity-70 px-4 py-2 rounded-full shadow-md border-2 border-gray-300 relative" 
+                     onclick="toggleFilter('Academia')" data-filter="Academia">
+                <div class="w-4 h-4 rounded-full mr-2 shadow-sm" style="background-color: #059669;"></div>
+                <span class="font-medium">Academia</span>
+            </button>
+            <button class="toggle-btn flex items-center bg-white bg-opacity-70 px-4 py-2 rounded-full shadow-md border-2 border-gray-300 relative" 
+                     onclick="toggleFilter('Sociedad Civil')" data-filter="Sociedad Civil">
+                <div class="w-4 h-4 rounded-full mr-2 shadow-sm" style="background-color: #d97706;"></div>
+                <span class="font-medium">Sociedad Civil</span>
+            </button>
+            <button class="toggle-btn flex items-center bg-white bg-opacity-70 px-4 py-2 rounded-full shadow-md border-2 border-gray-300 relative" 
+                     onclick="toggleFilter('Empresa')" data-filter="Empresa">
+                <div class="w-4 h-4 rounded-full mr-2 shadow-sm" style="background-color: #0891b2;"></div>
+                <span class="font-medium">Empresas</span>
+            </button>
+        </div>
+
+        <!-- Controles de acción rápida -->
+        <div class="quick-actions flex flex-wrap justify-center gap-3 mb-4">
+            <button onclick="activateAll()" class="control-btn bg-gradient-to-r from-green-500 to-emerald-600 text-white font-semibold px-4 py-2 rounded-full shadow-lg text-sm">
+                ✅ Activar Todo
+            </button>
+            <button onclick="deactivateAll()" class="control-btn bg-gradient-to-r from-red-500 to-rose-600 text-white font-semibold px-4 py-2 rounded-full shadow-lg text-sm">
+                ❌ Desactivar Todo
+            </button>
+            <button onclick="toggleStructure()" class="control-btn bg-gradient-to-r from-purple-500 to-violet-600 text-white font-semibold px-4 py-2 rounded-full shadow-lg text-sm">
+                🏗️ Solo Estructura
+            </button>
+            <button onclick="toggleActors()" class="control-btn bg-gradient-to-r from-orange-500 to-amber-600 text-white font-semibold px-4 py-2 rounded-full shadow-lg text-sm">
+                👥 Solo Actores
+            </button>
+            <button onclick="verifyTotalConnections()" class="control-btn bg-gradient-to-r from-blue-500 to-indigo-600 text-white font-semibold px-4 py-2 rounded-full shadow-lg text-sm">
+                🔍 Verificar Conexiones
+            </button>
+             <!-- NUEVO BOTÓN DE PROSPECTIVA -->
+            <button onclick="toggleProspectiveNetworks()" class="control-btn bg-gradient-to-r from-pink-500 to-rose-500 text-white font-semibold px-4 py-2 rounded-full shadow-lg text-sm">
+                🔮 Redes Internas en Prospectiva
+            </button>
+        </div>
+
+        <!-- Panel de información dinámico -->
+        <div id="infoPanel" class="info-panel glassmorphism rounded-2xl p-6 border border-white border-opacity-30">
+            <div id="infoPanelContent">
+                <p class="text-center text-gray-500 italic">🎯 Usa PATRIA para explorar la red territorial con navegación inteligente</p>
+            </div>
+        </div>
+
+        <!-- Controles principales -->
+        <div class="network-controls flex flex-wrap justify-center gap-4 mb-4">
+            <button id="centerViewBtn" class="control-btn bg-gradient-to-r from-blue-600 to-blue-800 text-white font-semibold px-6 py-2 rounded-full shadow-lg transition-all duration-300">
+                🎯 Centrar Vista
+            </button>
+            <button id="togglePhysicsBtn" class="control-btn bg-gradient-to-r from-emerald-500 to-teal-600 text-white font-semibold px-6 py-2 rounded-full shadow-lg transition-all duration-300">
+                ⚡ Alternar Física
+            </button>
+            <button id="showStatsBtn" class="control-btn bg-gradient-to-r from-rose-500 to-pink-600 text-white font-semibold px-6 py-2 rounded-full shadow-lg transition-all duration-300">
+                📊 Ver Estadísticas
+            </button>
+        </div>
+
+        <!-- Área de visualización -->
+        <div id="networkCanvas" class="network-container w-full h-[700px] rounded-2xl shadow-inner relative">
+            <div id="loadingIndicator" class="absolute inset-0 flex items-center justify-center bg-gradient-to-br from-slate-50 to-slate-200 rounded-2xl">
+                <div class="text-center">
+                    <div class="pulse-loading text-4xl mb-4">🧠</div>
+                    <p class="text-gray-600 font-medium">Inicializando PATRIA...</p>
+                    <p class="text-gray-500 text-sm">Sistema de Análisis Territorial con IA</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Modal de Estadísticas -->
+        <div id="statsModal" class="modal-overlay fixed inset-0 bg-black bg-opacity-50 flex justify-center items-center z-50 transition-all duration-300 invisible opacity-0">
+            <div class="modal-content glassmorphism p-8 rounded-2xl max-w-6xl w-11/12 max-h-[80vh] overflow-y-auto shadow-2xl">
+                <div class="flex justify-between items-start mb-6">
+                    <h2 class="text-3xl font-bold patria-title">
+                        📊 Estadísticas PATRIA - Análisis Territorial de Redes
+                    </h2>
+                    <button id="closeModalBtn" class="text-4xl text-gray-400 hover:text-gray-600 font-bold transition-colors">&times;</button>
+                </div>
+                <div id="statsContent" class="text-gray-700"></div>
+            </div>
+        </div>
+    </div>
+    
+    <script type="text/javascript">
+        // Variables globales
+        let network;
+        let visData;
+        let allNodes = [];
+        let allEdges = [];
+        let physicsEnabled = true;
+        let activeFilters = new Set();
+        let connectionStats = {};
+        let totalInternalConnections = 0;
+        let centerNetworks = {};
+        let searchIndex = [];
+        let currentCenterFilter = null;
+        let currentSearchFilter = null;
+
+        // Configuración de colores EXACTA
+        const SECTOR_COLORS = {
+            'unad': '#FFC300',
+            'centro': '#22c55e',
+            'redExterna': '#3b82f6',
+            'redInterna': '#f59e0b',
+            'Sector Público': '#dc2626',
+            'Sector Privado': '#7c3aed',
+            'Academia': '#059669',
+            'Sociedad Civil': '#d97706',
+            'Gremio': '#be185d',
+            'Empresa': '#0891b2',
+            'Internacional': '#7c2d12',
+            'Comunidad local': '#1a1a1a',
+            'Sin clasificar': '#6b7280',
+            'redProspectiva': '#ec4899' // NUEVO: Color para redes en prospectiva
+        };
+
+        // DATOS REALES COMPLETOS DE LAS 40 REDES
+        const DATOS_REALES_COMPLETOS = [
+            {red_secundaria: "Red Educación, Convivencia y Paz", nodo_principal: "Bucaramanga", dinamizador: "ECEDU, ECJP", redes_internas: ["Red de semilleros", "Red de investigación", "Red del sistema educativo", "Red zonal SINEC", "Red de gestión zonal del OIR/SISSU/CPT", "Red de cursos SISSU", "Red zonal SINEP"], actores: [{nombre: "Col. Politecnico", sector: "Sector Público"}, {nombre: "Col. Aurelio Martinez Bga", sector: "Sector Público"}, {nombre: "Col. Llano Grande de Girón", sector: "Sector Público"}, {nombre: "I.E. Madre del Buen Consejo Fblanca", sector: "Sector Público"}, {nombre: "Col. Integrado Santa Teresita de Bga", sector: "Sector Privado"}, {nombre: "Personería de Floridablanca", sector: "Sector Público"}, {nombre: "Personería de Piedecuesta", sector: "Sector Público"}, {nombre: "Comité de convivencia de Girón", sector: "Sector Público"}, {nombre: "Comisaría de Familia de Girón", sector: "Sector Público"}, {nombre: "U. Andrés Bello de Chile", sector: "Academia"}, {nombre: "U. de Guadalajara Mexico", sector: "Academia"}, {nombre: "U. Pedagógica Experimental Venezuela", sector: "Academia"}, {nombre: "U. Panamericana de Guatemala", sector: "Sector Privado"}, {nombre: "U. Minuto de Dios", sector: "Sector Privado"}, {nombre: "U. Militar Nueva Granada", sector: "Sector Público"}]},
+            {red_secundaria: "Red Derechos Humanos", nodo_principal: "Bucaramanga", dinamizador: "ECJP", redes_internas: ["Red de semilleros", "Red de investigación", "Red del sistema educativo", "Red zonal SINEC", "Red de gestión zonal del OIR/SISSU/CPT", "Red de cursos SISSU", "Red zonal SINEP"], actores: [{nombre: "INPEC", sector: "Sector Público"}, {nombre: "Policía Nacional", sector: "Sector Público"}, {nombre: "Escuela Carabineros de Vélez", sector: "Sector Público"}, {nombre: "Personeria de Floridablanca", sector: "Sector Público"}]},
+            {red_secundaria: "Red Buenas Prácticas Agrícolas y Dllo. Rural", nodo_principal: "Bucaramanga", dinamizador: "ECAPMA", redes_internas: ["Red de semilleros", "Red del circuito académico", "Red de curso", "Red de componente práctico"], actores: [{nombre: "ANDI", sector: "Gremio"}, {nombre: "FEDACACAO", sector: "Gremio"}, {nombre: "I.E. Guamales", sector: "Sector Público"}, {nombre: "Asoc. Ríos de Chocolate", sector: "Sociedad Civil"}, {nombre: "Asoc. de mujeres campesinas de Rionegro Las Zurronas", sector: "Sociedad Civil"}, {nombre: "Asoc. productores de cacao de San Vicente de Chucurí", sector: "Sociedad Civil"}, {nombre: "Asoc. Hortifrutícola de Colombia Asohofrucol", sector: "Sociedad Civil"}, {nombre: "Federación Nacional de Cafeteros Fedecafé", sector: "Sociedad Civil"}, {nombre: "Alcaldía de Lebrija", sector: "Sector Público"}]},
+            {red_secundaria: "Red Economía Circular y generación de valor a partir de residuos de producción agropecuaria", nodo_principal: "Bucaramanga", dinamizador: "ECAPMA", redes_internas: ["Red de investigación", "Red de semilleros"], actores: [{nombre: "Alcaldía Municipal de Tona", sector: "Sector Público"}, {nombre: "U. Industrial de Santander", sector: "Academia"}, {nombre: "U. de Pamplona", sector: "Academia"}, {nombre: "Unidades Tecnológicas de Santander", sector: "Academia"}, {nombre: "Asoc. de productores y comercializadores agropecuarios de Berlín ASOPROCAB", sector: "Sociedad Civil"}, {nombre: "Escuela rural El Cadillal", sector: "Sector Público"}]},
+            {red_secundaria: "Red Biodiversidad y Servicios Ecosistemicos para el desarrollo territorial sostenible", nodo_principal: "Bucaramanga", dinamizador: "ECAPMA", redes_internas: ["Red de investigación", "Red de semilleros", "Red de gestión de la innovación"], actores: [{nombre: "Juntas de acción comunal", sector: "Sociedad Civil"}, {nombre: "Corporación CETA", sector: "Sociedad Civil"}, {nombre: "Asoyariguies", sector: "Sociedad Civil"}]},
+            {red_secundaria: "Red Fortalecimiento de las PYMES", nodo_principal: "Bucaramanga", dinamizador: "ECACEN", redes_internas: ["Red de semilleros", "Red de curso", "Red de investigación", "Red de gestión de innovación y emprendimiento zonal", "Red de gestión zonal del OIR/SISSU/CPT"], actores: [{nombre: "Asoc. Hortifrutícola de Colombia ASOHOFRUCOL", sector: "Sociedad Civil"}, {nombre: "Asoc. de mujeres emprendedoras y artesanas de Acapulco", sector: "Sociedad Civil"}, {nombre: "Asoc. de productores de frutas de Zapatoca ASOFRUZAP", sector: "Sociedad Civil"}, {nombre: "Encocol SAS", sector: "Empresa"}, {nombre: "Café El Carrizal", sector: "Empresa"}, {nombre: "Asoc. de profesionales de Santander Cooprofesionales", sector: "Sociedad Civil"}, {nombre: "3Delta", sector: "Empresa"}]},
+            {red_secundaria: "Red Internacional para la Generación de Conocimiento y Diagnóstico de Problemáticas en PYMES", nodo_principal: "Bucaramanga", dinamizador: "ECACEN", redes_internas: ["Red de semilleros", "Red de gestión zonal del OIR/SISSU/CPT"], actores: [{nombre: "Red de Estudios Latinoamericanos en Administración y Negocios RELAYN", sector: "Sector Privado"}, {nombre: "Red Veracruzana", sector: "Academia"}, {nombre: "U. Nacional Autónoma de México", sector: "Academia"}, {nombre: "Pontificia Universidad Católica del Perú", sector: "Academia"}, {nombre: "U. Central del Ecuador", sector: "Academia"}, {nombre: "U. Nacional de Rosario Argentina", sector: "Academia"}]},
+            {red_secundaria: "Red de investigación para el desarrollo territorial y los ODS", nodo_principal: "Vélez", dinamizador: "ECEDU", redes_internas: ["Red de investigación", "Red de semilleros", "Red de investigadores", "Red de monitores", "Red de componente práctico"], actores: [{nombre: "Col. Universitario de Vélez", sector: "Sector Público"}, {nombre: "Col. la Veguita", sector: "Sector Público"}, {nombre: "Col. Isabel Valbuena Cifuentes", sector: "Sector Público"}, {nombre: "Escuela Rural los Ejidos", sector: "Sector Público"}, {nombre: "Sede Educativa Palo Blanco", sector: "Sector Público"}, {nombre: "Policia de Infancia y Adolesencia", sector: "Sector Público"}, {nombre: "Secretaria de Salud Güepsa", sector: "Sector Público"}, {nombre: "ESVEL", sector: "Sector Público"}, {nombre: "INPEC", sector: "Sector Público"}, {nombre: "I. E. Liceo Libre", sector: "Sector Público"}, {nombre: "U. Cooperativa de Colombia", sector: "Academia"}, {nombre: "U. de Guadalajara", sector: "Academia"}, {nombre: "UNESCO Learning By Helping", sector: "Sociedad Civil"}, {nombre: "U. del País Vasco", sector: "Academia"}, {nombre: "AGROSAVIA Barbosa", sector: "Sector Público"}, {nombre: "Unidades tecnológicas de Santander", sector: "Academia"}, {nombre: "SENA Vélez", sector: "Academia"}]},
+            {red_secundaria: "Red de egresados y graduados REDSEG", nodo_principal: "Bucaramanga", dinamizador: "VISAE", redes_internas: ["Red de inclusión"], actores: [{nombre: "U. Industrial de Santander", sector: "Academia"}, {nombre: "U. Autónoma de Bucaramanga UNAB", sector: "Academia"}, {nombre: "U. de San Gil UNISANGIL", sector: "Academia"}, {nombre: "U. de Santander UDES", sector: "Academia"}, {nombre: "U. Pontificia Bolivariana Seccional Bucaramanga UPB", sector: "Academia"}, {nombre: "U. Santo Tomás Seccional Bucaramanga USTA", sector: "Academia"}, {nombre: "IES Tecnológica Fitec", sector: "Academia"}, {nombre: "Fundación Universitaria Comfenalco Santander UNC", sector: "Academia"}, {nombre: "Instituto Universitario de la Paz UNIPAZ", sector: "Academia"}, {nombre: "U. Minuto de Dios UNIMINUTO", sector: "Academia"}, {nombre: "U. Cooperativa de Colombia Seccional Bucaramanga", sector: "Academia"}, {nombre: "Unidades Tecnológicas de Santander", sector: "Academia"}, {nombre: "Corporación Universitaria de Ciencia y Desarrollo UNICIENCIA", sector: "Academia"}, {nombre: "Uniremington", sector: "Academia"}]},
+            {red_secundaria: "Red de Dllo. Rural y agropecuario", nodo_principal: "Vélez", dinamizador: "ECAPMA", redes_internas: ["Red de gestión de innovación y emprendimiento zonal", "Red de semilleros"], actores: [{nombre: "Asoc. Ganaderos de Vélez ASOGANAVEL", sector: "Sociedad Civil"}, {nombre: "As. Mujeres campesinas ASMUCARER", sector: "Sociedad Civil"}, {nombre: "Grupo de Productores Apícolas de Vélez", sector: "Comunidad local"}, {nombre: "Sec. dllo. económico y agroindustrial de Vélez", sector: "Sector Público"}, {nombre: "Alcaldía de Vélez", sector: "Sector Público"}, {nombre: "Gob. de Santander", sector: "Sector Público"}, {nombre: "Min. Agricultura", sector: "Sector Público"}, {nombre: "Servicio Nacional de Aprendizaje", sector: "Academia"}]},
+            {red_secundaria: "Red de Práctica pedagógica", nodo_principal: "Bucaramanga", dinamizador: "ECEDU", redes_internas: ["Red de curso", "Red de gestión curricular", "Red del circuito académico", "Red de componente práctico", "Red de programa"], actores: [{nombre: "Alc. Bucaramanga", sector: "Sector Público"}, {nombre: "Alc. Girón", sector: "Sector Público"}, {nombre: "Alc. Floridablanca", sector: "Sector Público"}, {nombre: "Alc. Piedecuesta", sector: "Sector Público"}, {nombre: "I.E. de educación infantil", sector: "Sector Privado"}, {nombre: "ICBF - Centros de orientación Infantil", sector: "Sector Privado"}, {nombre: "Fund. Hope", sector: "Sociedad Civil"}]},
+            {red_secundaria: "Red de Innovación Didáctica", nodo_principal: "Bucaramanga", dinamizador: "ECEDU", redes_internas: ["Red de semilleros", "Red de investigación", "Red zonal SINEC", "Red de gestión zonal del OIR/SISSU/CPT", "Red de cursos SISSU"], actores: [{nombre: "Instituto Nacional Penitenciario INPEC", sector: "Sector Público"}, {nombre: "Colegio Low Murtra", sector: "Sector Público"}, {nombre: "Centro Carcelario Palo Gordo", sector: "Sector Público"}, {nombre: "Escuela de Carabineros Provincia de Vélez Policía Nacional ESVEL", sector: "Sector Público"}]},
+            {red_secundaria: "Red Académica internacional", nodo_principal: "Bucaramanga", dinamizador: "ECEDU", redes_internas: ["Red de investigación", "Red de semilleros"], actores: [{nombre: "U. de Guadalajara México", sector: "Academia"}, {nombre: "U. Andrés Bello Chile", sector: "Academia"}, {nombre: "U. de Guatemala", sector: "Academia"}, {nombre: "U. Pedagógica UPEL Venezuela", sector: "Academia"}, {nombre: "U. de Navarra España", sector: "Academia"}, {nombre: "U. de la Rioja España", sector: "Academia"}]},
+            {red_secundaria: "Red Organizacional Productiva", nodo_principal: "Pamplona", dinamizador: "ECACEN, ECAPMA", redes_internas: ["Red de investigación", "Red de semilleros", "Red de monitores", "Red de cursos SISSU", "Red de gestión zonal del OIR/SISSU/CPT"], actores: [{nombre: "U. F. de Paula Santander Ocaña", sector: "Academia"}, {nombre: "Cámara de comercio", sector: "Sector Privado"}, {nombre: "DIAN", sector: "Sector Público"}, {nombre: "Ministerio del Trabajo Unidad solidaria", sector: "Sector Público"}, {nombre: "Comunidad de líderes rurales vereda El Rosal", sector: "Comunidad local"}, {nombre: "Comunidad líderes rurales El Naranjo", sector: "Comunidad local"}, {nombre: "Comunidad líderes rurales Sabaneta", sector: "Comunidad local"}, {nombre: "Comunidad líderes rurales Ulagá", sector: "Comunidad local"}, {nombre: "ASOJUNTAS", sector: "Sociedad Civil"}, {nombre: "Alcaldía del Municipio de Pamplona Sec. de Desarrollo Municipal", sector: "Sector Público"}, {nombre: "Grupo consultor Panacea", sector: "Sociedad Civil"}, {nombre: "U. de Pamplona", sector: "Academia"}, {nombre: "Fund. Fuersa", sector: "Sociedad Civil"}]},
+            {red_secundaria: "Red de Ciencia, Tecnología e Innovación", nodo_principal: "Pamplona", dinamizador: "ECBTI, INVIL", redes_internas: ["Red de investigación", "Red de semilleros", "Red de monitores", "Red de cursos SISSU", "Red de gestión zonal del OIR/SISSU/CPT"], actores: [{nombre: "Comunidad líderes rurales de las veredas El Rosal, El Naranjo, Sabaneta y Ulagá", sector: "Comunidad local"}, {nombre: "ASOJUNTAS Pamplona", sector: "Sociedad Civil"}, {nombre: "Normal Superior de Pamplona", sector: "Sector Público"}, {nombre: "Ins. Educativa Brighton Pamplona", sector: "Sector Privado"}, {nombre: "SENA", sector: "Academia"}, {nombre: "Cámara de Comercio de Pamplona", sector: "Sector Privado"}, {nombre: "U. F. de Paula Santander Ocaña", sector: "Academia"}, {nombre: "Unidad Solidaria", sector: "Sector Público"}, {nombre: "Sec. TIC N. de S.", sector: "Sector Público"}, {nombre: "Gob. Norte de Santander", sector: "Sector Público"}, {nombre: "Alc.  Pamplona", sector: "Sector Público"}, {nombre: "Sec. Agricultura Pamplona", sector: "Sector Público"}, {nombre: "TECNOPARQUE", sector: "Sector Público"}, {nombre: "UNIAGRARIA", sector: "Academia"}, {nombre: "DIAN", sector: "Sector Público"}, {nombre: "AGROSAVIA", sector: "Sector Público"}]},
+            {red_secundaria: "Red psicosocial", nodo_principal: "Pamplona", dinamizador: "ECSAH ECISALUD", redes_internas: ["Red de investigación", "Red de semilleros", "Red de monitores", "Red de cursos SISSU", "Red de gestión zonal del OIR/SISSU/CPT"], actores: [{nombre: "Asoc. de mujeres rurales de Pamplona ASMURP", sector: "Comunidad local"}, {nombre: "Asoc. Renacer", sector: "Comunidad local"}, {nombre: "Asoc. de agricultores de Mutiscua  Asoagrimutis", sector: "Comunidad local"}, {nombre: "Asoc. de produtores de leche de Mustiscua y Silos  Aspromusil", sector: "Comunidad local"}, {nombre: "Alc. Toledo", sector: "Sector Público"}, {nombre: "Alc. Labateca", sector: "Sector Público"}, {nombre: "Sec. Desarrollo comunitario Pamplona", sector: "Sector Público"}, {nombre: "Sec. Gobierno Pamplona", sector: "Sector Público"}, {nombre: "ASOJUNTAS Rural Pamplona", sector: "Sociedad Civil"}, {nombre: "Asoc. de vendedores informales", sector: "Sociedad Civil"}, {nombre: "Uniagraria", sector: "Academia"}, {nombre: "Red Latinoamericana de psicología rural", sector: "Academia"}]},
+            {red_secundaria: "Red Responsabilidad Social", nodo_principal: "Pamplona", dinamizador: "ECEDU ECISA", redes_internas: ["Red de investigación", "Red de semilleros", "Red de monitores", "Red de cursos SISSU", "Red de gestión zonal del OIR/SISSU/CPT"], actores: [{nombre: "ASOJUNTAS Rural Pamplona", sector: "Sociedad Civil"}, {nombre: "Centros de Educación Rural CER", sector: "Academia"}, {nombre: "Normal Superior de Pamplona", sector: "Sector Público"}, {nombre: "I.E. Bethlemitas Brigton", sector: "Sector Privado"}, {nombre: "I.E Nuestra Señora de la Merced Mutiscua", sector: "Sector Público"}, {nombre: "I.E. New Cambridge School", sector: "Sector Privado"}, {nombre: "Sec. de Educación N. de S.", sector: "Sector Público"}, {nombre: "Visión Social", sector: "Sociedad Civil"}, {nombre: "UNIAGRARIA", sector: "Academia"}, {nombre: "SAVE THE CHILDREN", sector: "Sociedad Civil"}]},
+            {red_secundaria: "Red para la formación integral en salud con enfoque territorial", nodo_principal: "Bucaramanga", dinamizador: "ECISA", redes_internas: ["Red de grupos de investigación", "Red de curso", "Red de cursos SISSU", "Red de componente práctico"], actores: [{nombre: "Fund. Cardiovascular de Colombia", sector: "Sector Privado"}, {nombre: "Clinica Piedecuesta", sector: "Sector Público"}, {nombre: "Cruz Verde", sector: "Sector Privado"}, {nombre: "Disfarma", sector: "Sector Privado"}, {nombre: "Unidad Medico Adventista", sector: "Sector Privado"}, {nombre: "Plastisander", sector: "Empresa"}, {nombre: "Hospital Integrado San Vicente de Paul Onzaga", sector: "Sector Público"}, {nombre: "Ingenieros Civiles de Rionegros", sector: "Sector Privado"}, {nombre: "SIG Consultores y Asesores", sector: "Sector Privado"}, {nombre: "Clincia Guane", sector: "Sector Público"}, {nombre: "Hospital San Juan de Dios Floridablanca", sector: "Sector Público"}, {nombre: "IDIME", sector: "Sector Privado"}, {nombre: "Clinica de urgencias Bucaramanga", sector: "Sector Público"}]},
+            {red_secundaria: "Red Salud Rural", nodo_principal: "Bucaramanga", dinamizador: "ECISA", redes_internas: ["Red de semilleros", "Red de curso", "Red de gestión de innovación y emprendimiento zonal", "Red de gestión zonal del OIR/SISSU/CPT"], actores: [{nombre: "ASOCAMPO", sector: "Sociedad Civil"}, {nombre: "Asoc. de moreros del Sinai ASOMOSI", sector: "Sociedad Civil"}, {nombre: "Asoc. de productores de frutas de Zapatoca ASOFRUZAP", sector: "Sociedad Civil"}, {nombre: "Asoc. de mujeres productoras de cacao VEN FUTURO", sector: "Sociedad Civil"}, {nombre: "Productores de Limon Agroraices", sector: "Sociedad Civil"}, {nombre: "Comunidad El oasis de Girón", sector: "Comunidad local"}, {nombre: "ROTARY INTERNATIONAL", sector: "Sociedad Civil"}, {nombre: "Asoc. Hortifruticula de Colombia ASOHOFRUCOL", sector: "Sociedad Civil"}]},
+            {red_secundaria: "Red Afro", nodo_principal: "Barrancabermeja", dinamizador: "ECSAH", redes_internas: ["Red de curso", "Red de cursos SISSU"], actores: [{nombre: "Sec. del Interior Bmeja", sector: "Sector Público"}, {nombre: "Sec. de la mujer", sector: "Sector Público"}, {nombre: "Fund. Afro Artemas", sector: "Comunidad local"}, {nombre: "Minga Afro Bcabja", sector: "Comunidad local"}, {nombre: "Afropesagro", sector: "Comunidad local"}, {nombre: "Afroeducadores PCN", sector: "Comunidad local"}, {nombre: "Consejo Com. CONGOMAE", sector: "Comunidad local"}, {nombre: "ASOAFROVIMAM", sector: "Comunidad local"}, {nombre: "ASOCHUCURI", sector: "Sociedad Civil"}, {nombre: "Fund. Jeison Buenaños Pinilla", sector: "Comunidad local"}, {nombre: "Asoc. periodistas Bmeja", sector: "Sociedad Civil"}, {nombre: "Corp. periodistas Mag. Medio", sector: "Sociedad Civil"}]},
+            {red_secundaria: "Red de especies menores, huertas y suelos", nodo_principal: "Barrancabermeja", dinamizador: "ECAPMA", redes_internas: ["Red de semilleros", "Red de curso", "Red de cursos SISSU"], actores: [{nombre: "Sec. Agricultura Bmeja", sector: "Sector Público"}, {nombre: "CAS Bmeja", sector: "Sector Público"}, {nombre: "Comunidad Las Parrillas", sector: "Comunidad local"}, {nombre: "FEDAGRO", sector: "Sociedad Civil"}]},
+            {red_secundaria: "Red de gestión de residuos sólidos orgánicos", nodo_principal: "Cúcuta", dinamizador: "ECBTI", redes_internas: ["Red de investigación", "Red de semilleros", "Red de investigadores", "Red de grupos de investigación", "Red campo UNAD", "Red de monitores", "Red de gestión curricular", "Red de curso", "Red de cursos SISSU", "Red de gestión zonal del OIR/SISSU/CPT", "Red de gestión de la innovación", "Red de inclusión"], actores: [{nombre: "ASOCACAOC", sector: "Sociedad Civil"}, {nombre: "FEDECACAO", sector: "Sociedad Civil"}, {nombre: "Alcaldía Chinácota", sector: "Sector Público"}, {nombre: "Sec. agricultura, Chinácota", sector: "Sector Público"}, {nombre: "Agroindustria Villadiosa", sector: "Empresa"}, {nombre: "Asoc. productores Durania", sector: "Sociedad Civil"}, {nombre: "Concejo Municipal De Durania", sector: "Sector Público"}]},
+            {red_secundaria: "Red de prevención de violencias", nodo_principal: "Cúcuta", dinamizador: "ECSAH", redes_internas: ["Red de investigación", "Red de semilleros", "Red de investigadores", "Red de grupos de investigación", "Red de curso", "Red de cursos SISSU", "Red de componente práctico", "Red de gestión zonal del OIR/SISSU/CPT", "Red de inclusión"], actores: [{nombre: "Alc. Los Patios", sector: "Sector Público"}, {nombre: "Sec. Salud de Los Patios", sector: "Sector Público"}, {nombre: "Sec. Educación de Los Patios", sector: "Sector Público"}, {nombre: "Policía Comunitaria de Los Patios", sector: "Sector Público"}, {nombre: "Centro de Desarrollo Infantil El Manantial", sector: "Sector Privado"}, {nombre: "Colegio Once de Noviembre", sector: "Sector Privado"}, {nombre: "Sec. Educación de Cúcuta", sector: "Sector Público"}, {nombre: "Sec. Educación Norte de Santander", sector: "Sector Público"}]},
+            {red_secundaria: "Red de cobertura vegetal y agua", nodo_principal: "Cúcuta", dinamizador: "ECAPMA", redes_internas: ["Red de investigación", "Red de semilleros", "Red de investigadores", "Red de grupos de investigación", "Red campo UNAD", "Red de cursos SISSU", "Red de gestión zonal del OIR/SISSU/CPT"], actores: [{nombre: "Sec. Desarrollo Agropecuario Los Patios", sector: "Sector Público"}, {nombre: "Junta de Acción Comunal Quebrada Agua Linda", sector: "Sociedad Civil"}, {nombre: "Italcol", sector: "Empresa"}, {nombre: "Alianza Biocuenca", sector: "Sociedad Civil"}, {nombre: "CORPONOR", sector: "Sector Público"}, {nombre: "Gob. Norte de Santander Sec. Ambiente", sector: "Sector Público"}, {nombre: "Asoc. de Paramos", sector: "Sociedad Civil"}]},
+            {red_secundaria: "Red de atención en salud", nodo_principal: "Cúcuta", dinamizador: "ECISA", redes_internas: ["Red de investigación", "Red de semilleros", "Red de investigadores", "Red de grupos de investigación", "Red de monitores", "Red de curso", "Red de cursos SISSU", "Red de internacionalización y cooperación", "Red de gestión zonal del OIR/SISSU/CPT", "Red de inclusión"], actores: [{nombre: "Sec. Salud Cúcuta", sector: "Sector Público"}, {nombre: "Gob. Norte de Santander Instituto Departamental de Salud", sector: "Sector Público"}, {nombre: "ESE IMSALUD", sector: "Sector Público"}, {nombre: "I.E Colegio Fray Manuel Álvarez", sector: "Sector Público"}, {nombre: "VHM Ingeniería", sector: "Empresa"}, {nombre: "Cruz Roja", sector: "Sociedad Civil"}, {nombre: "JAC San Faustino", sector: "Sociedad Civil"}]},
+            {red_secundaria: "Red emprendimiento productivo", nodo_principal: "Cúcuta", dinamizador: "VIDER", redes_internas: ["Red de semilleros", "Red de investigadores", "Red de grupos de investigación", "Red zonal SINEC", "Red campo UNAD", "Red de gestión zonal del OIR/SISSU/CPT", "Red de inclusión"], actores: [{nombre: "Gob. Norte de Santander", sector: "Sector Público"}, {nombre: "Fedearroz", sector: "Empresa"}, {nombre: "ANUC", sector: "Sociedad Civil"}, {nombre: "Switch SAS", sector: "Empresa"}]},
+            {red_secundaria: "Red de comunidades negras", nodo_principal: "Cúcuta", dinamizador: "VIDER", redes_internas: ["Red campo UNAD", "Red de cursos SISSU", "Red de gestión zonal del OIR/SISSU/CPT"], actores: [{nombre: "Gob. Norte de Santander", sector: "Sector Público"}, {nombre: "Alc. Cúcuta", sector: "Sector Público"}, {nombre: "Asamblea de Norte de Santander", sector: "Sector Público"}, {nombre: "Ins. Municipal para la Recreación y el Deporte", sector: "Sector Público"}, {nombre: "Alc. Los Patios", sector: "Sector Público"}, {nombre: "Fund. Acción Social Ideal", sector: "Sociedad Civil"}, {nombre: "Corp. Universitaria Autónoma del Norte", sector: "Academia"}]},
+            {red_secundaria: "Red de producción agrícola", nodo_principal: "Cúcuta", dinamizador: "ECAPMA", redes_internas: ["Red de investigación", "Red de semilleros", "Red de investigadores", "Red de grupos de investigación", "Red campo UNAD", "Red de cursos SISSU", "Red de gestión zonal del OIR/SISSU/CPT", "Red de gestión de innovación y emprendimiento zonal", "Red de inclusión"], actores: [{nombre: "Prod. de Arroz Río Zulia ASOZULIA", sector: "Empresa"}, {nombre: "FEDEARROZ", sector: "Gremio"}, {nombre: "Asoc. de mujeres Risaralda Norte de Stder", sector: "Sociedad Civil"}]},
+            {red_secundaria: "Red Ecoturística", nodo_principal: "Málaga", dinamizador: "ECACEN", redes_internas: ["Red de gestión zonal del OIR/SISSU/CPT"], actores: [{nombre: "Alc. Malaga", sector: "Sector Público"}, {nombre: "Alc. Capitanejo", sector: "Sector Público"}, {nombre: "Alc. Enciso", sector: "Sector Público"}, {nombre: "Alc. Concepción", sector: "Sector Público"}, {nombre: "Alc. Carcasi", sector: "Sector Público"}, {nombre: "Alc. Cerrito", sector: "Sector Público"}, {nombre: "Alc. Molagavita", sector: "Sector Público"}, {nombre: "Alc. Macarativa", sector: "Sector Público"}, {nombre: "Alc. Guaca", sector: "Sector Público"}, {nombre: "Alc. San Andres", sector: "Sector Público"}, {nombre: "Alc. San José de Miranda", sector: "Sector Público"}, {nombre: "Cámara de Comercio de Bucaramanga", sector: "Sector Privado"}, {nombre: "Lideres turísticos City Tour", sector: "Empresa"}, {nombre: "Casa Campestre", sector: "Empresa"}, {nombre: "Embajada Rovirence", sector: "Empresa"}, {nombre: "Malaka Chalet", sector: "Empresa"}, {nombre: "Mensajero del Condor", sector: "Empresa"}, {nombre: "Refugio de Alta Montaña", sector: "Empresa"}, {nombre: "Aprisco Maed", sector: "Empresa"}, {nombre: "Club Recreativo Donde Rigo", sector: "Empresa"}, {nombre: "SENA", sector: "Academia"}]},
+            {red_secundaria: "Red de inclusión-TEA para las instituciones educativas", nodo_principal: "Bucaramanga", dinamizador: "ECSAH", redes_internas: ["Red de semilleros", "Red de cursos SISSU", "Red de componente práctico"], actores: [{nombre: "Sec. Educación Bucaramanga", sector: "Sector Público"}, {nombre: "Col. Comuneros", sector: "Sector Público"}, {nombre: "Colegio Medalla Milagrosa", sector: "Sector Privado"}, {nombre: "Alc. de Floridablanca", sector: "Sector Público"}]},
+            {red_secundaria: "Red salud mental y bienestar", nodo_principal: "Bucaramanga", dinamizador: "ECSAH", redes_internas: ["Red de semilleros", "Red de investigación"], actores: [{nombre: "Quinta Brigada Ejército Nacional", sector: "Sector Público"}, {nombre: "Liga de Voleibol LEGIONS", sector: "Sociedad Civil"}, {nombre: "Sec. De la Mujer de Girón", sector: "Sector Público"}]},
+            {red_secundaria: "Red de Divulgación Científica", nodo_principal: "Bucaramanga", dinamizador: "ECSAH", redes_internas: ["Red de investigación", "Red de semilleros"], actores: [{nombre: "UIS", sector: "Academia"}, {nombre: "Unidades Tecnológicas de Santander  UTS", sector: "Academia"}]},
+            {red_secundaria: "Red Alianza Cacao+", nodo_principal: "Bucaramanga", dinamizador: "ECBTI", redes_internas: ["Red de investigación", "Red de semilleros", "Red de investigadores", "Red de grupos de investigación", "Red campo UNAD", "Red del circuito académico", "Red de gestión curricular", "Red de curso", "Red de cursos SISSU", "Red de componente práctico", "Red de programa", "Red de internacionalización y cooperación", "Red de gestión zonal del OIR/SISSU/CPT", "Red de gestión de la innovación", "Red de gestión de innovación y emprendimiento zonal"], actores: [{nombre: "FEDECACAO", sector: "Gremio"}, {nombre: "SENA", sector: "Academia"}, {nombre: "AGROSAVIA", sector: "Sector Público"}, {nombre: "ICONTEC", sector: "Sociedad Civil"}, {nombre: "Consejo Nacional Cacaotero", sector: "Gremio"}, {nombre: "Superintendencia Industria y Comercio SIC", sector: "Sector Público"}, {nombre: "TECNOPARQUE", sector: "Sector Público"}, {nombre: "Banco Interamericano de Desarrollo BID", sector: "Internacional"}, {nombre: "Connect Bogotá", sector: "Sector Privado"}, {nombre: "Teccnova Medellín", sector: "Sector Privado"}, {nombre: "Minciencias", sector: "Sector Público"}]},
+            {red_secundaria: "Red de diseño industrial, emprendimiento e inclusión", nodo_principal: "Bucaramanga", dinamizador: "ECBTI", redes_internas: ["Red de investigación", "Red de semilleros", "Red de programa", "Red de gestión zonal del OIR/SISSU/CPT"], actores: [{nombre: "Artesanos Manualistas de Girón", sector: "Comunidad local"}]},
+            {red_secundaria: "Red de empresarios y emprendedores", nodo_principal: "Ocaña", dinamizador: "ECACEN", redes_internas: ["Red del sistema educativo"], actores: [{nombre: "SENA", sector: "Academia"}, {nombre: "Fund. Estudios Superiores de Comfanorte", sector: "Sector Privado"}, {nombre: "Cámara de Comercio de Ocaña", sector: "Sector Público"}, {nombre: "U. F. de Paula Santander Ocaña", sector: "Academia"}, {nombre: "CEMPRENDO", sector: "Sector Privado"}, {nombre: "Alc. Ocaña", sector: "Sector Público"}]},
+            {red_secundaria: "Red de Convivencia y cultura de paz", nodo_principal: "Ocaña", dinamizador: "ECSAH", redes_internas: ["Red de investigación", "Red de semilleros", "Red de investigadores", "Red de grupos de investigación"], actores: [{nombre: "Colegio la Salle", sector: "Sector Público"}, {nombre: "Alc. Ocaña", sector: "Sector Público"}]},
+            {red_secundaria: "Red de líderes y juntas de acción", nodo_principal: "Ocaña", dinamizador: "OCAÑA", redes_internas: ["Red de semilleros", "Red de curso", "Red de cursos SISSU", "Red de gestión zonal del OIR/SISSU/CPT", "Red de gestión de innovación y emprendimiento zonal"], actores: [{nombre: "Juntas de Acción Comunal Ocaña", sector: "Sector Público"}, {nombre: "Alc. Ocaña", sector: "Sector Público"}, {nombre: "Sec.Desarrollo Social", sector: "Sector Público"}, {nombre: "U. F. de Paula Santander", sector: "Academia"}, {nombre: "Defensoría del Pueblo", sector: "Sector Público"}, {nombre: "CEMPRENDO", sector: "Sector Privado"}]},
+            {red_secundaria: "Red Educación Socioemocional en las Comunidades RedES", nodo_principal: "Bucaramanga", dinamizador: "OIR", redes_internas: ["Red de cursos SISSU", "Red de componente práctico", "Red de gestión zonal del OIR/SISSU/CPT"], actores: [{nombre: "Liga Santandereana de Voleibol", sector: "Sector Privado"}, {nombre: "INDERSANTANDER", sector: "Sector Público"}, {nombre: "SPEED VOLEY ACADEMY", sector: "Sector Privado"}, {nombre: "CLUB JV", sector: "Sector Privado"}, {nombre: "ELITE SPORT", sector: "Sector Privado"}, {nombre: "KHRONOS", sector: "Sector Privado"}, {nombre: "CUZAMANES", sector: "Sector Privado"}, {nombre: "CINCENTENARIO", sector: "Sector Privado"}, {nombre: "Universidad Tecnológica de Santander UTS", sector: "Academia"}, {nombre: "VM San Gil", sector: "Sector Privado"}, {nombre: "LEGIONS", sector: "Sector Privado"}, {nombre: "TIGERS", sector: "Sector Privado"}, {nombre: "CLUB WARRIORS TEAM", sector: "Sector Privado"}, {nombre: "PUMAS San Gil", sector: "Sector Privado"}, {nombre: "CACIQUES Barrancabermeja", sector: "Sector Privado"}, {nombre: "NEW XTREEM VOLLEY Barrancabermeja", sector: "Sector Privado"}, {nombre: "INMORTALS Barrancabermeja", sector: "Sector Privado"}, {nombre: "IMVOLYAR", sector: "Sector Privado"}, {nombre: "Colegio Politecnico", sector: "Sector Público"}, {nombre: "Colegio Medalla Milagrosa", sector: "Sector Público"}, {nombre: "Colegio Piloto", sector: "Sector Público"}, {nombre: "Policia Nacional Infancia y Adolescencia", sector: "Sector Público"}]},
+            {red_secundaria: "Red de Aprovechamiento Hídrico", nodo_principal: "Málaga", dinamizador: "ECAPMA", redes_internas: ["Red de investigación", "Red de semilleros", "Red de investigadores", "Red de grupos de investigación", "Red de gestión zonal del OIR/SISSU/CPT", "Red de gestión de innovación y emprendimiento zonal"], actores: [{nombre: "Alc. Carcasí", sector: "Sector Público"}, {nombre: "Asoc. ASURIPAS", sector: "Sociedad Civil"}, {nombre: "Corp. Autónoma Regional de Santander", sector: "Sector Público"}, {nombre: "ASOJUNTAS Carcasí", sector: "Sector Público"}, {nombre: "ASONORMANDO", sector: "Sector Privado"}, {nombre: "Asoc. de paperos de Carcasí", sector: "Sector Privado"}]},
+            {red_secundaria: "Red de Innovación y Emprendimiento UNADISTA", nodo_principal: "Bucaramanga", dinamizador: "VIEM", redes_internas: ["Red de semilleros", "Red de investigación", "Red del sistema educativo", "Red zonal SINEC", "Red de gestión zonal del OIR/SISSU/CPT", "Red de cursos SISSU", "Red zonal SINEP"], actores: [{nombre: "INNPULSA COLOMBIA", sector: "Sector Público"}, {nombre: "C–EMPRENDE", sector: "Sector Público"}, {nombre: "FEDECACAO", sector: "Gremio"}, {nombre: "AGROSAVIA", sector: "Sector Público"}, {nombre: "FENALCO Santander", sector: "Gremio"}, {nombre: "Cámara de Comercio de Bucaramanga", sector: "Sociedad Civil"}, {nombre: "SENA", sector: "Academia"}, {nombre: "Gob. de Santander", sector: "Sector Público"}, {nombre: "Alc. de Floridablanca", sector: "Sector Público"}, {nombre: "Minciencias", sector: "Sector Público"}, {nombre: "Banco Interamericano de Desarrollo Korea-LAC Tech Corps", sector: "Internacional"}, {nombre: "Superintendencia de Industria y Comercio SIC", sector: "Sector Público"}, {nombre: "Grow On", sector: "Empresa"}, {nombre: "ASOHOFRUCOL", sector: "Gremio"}, {nombre: "TECNOPARQUE", sector: "Sector Público"}, {nombre: "CAJASAN", sector: "Sociedad Civil"}]}
+        ];
+
+        // NUEVO: Datos para las redes en prospectiva
+        const DATOS_PROSPECTIVA = [
+            {
+                from_red_externa: "Red Afro",
+                to_red_prospectiva: "Red de estamentos"
+            },
+            {
+                from_red_externa: "Red Educación Socioemocional en las Comunidades RedES",
+                to_red_prospectiva: "Red de estudiantes"
+            },
+            {
+                from_red_externa: "Red Educación Socioemocional en las Comunidades RedES",
+                to_red_prospectiva: "Red de Sistema Operacional Dual"
+            },
+            {
+                from_red_externa: "Red de inclusión-TEA para las instituciones educativas",
+                to_red_prospectiva: "Red de egresados"
+            },
+            {
+                from_red_externa: "Red de inclusión-TEA para las instituciones educativas",
+                to_red_prospectiva: "Red de Consejeros"
+            },
+            {
+                from_red_externa: "Red de diseño industrial, emprendimiento e inclusión",
+                to_red_prospectiva: "Red de INVIL"
+            },
+            {
+                from_red_externa: "Red Fortalecimiento de las PYMES",
+                to_red_prospectiva: "Red de Gestión Tecnopedagógica"
+            },
+            {
+                from_red_externa: "Red de Ciencia, Tecnología e Innovación",
+                to_red_prospectiva: "Red ITP Operación Dual"
+            }
+        ];
+
+        // NUEVO: Datos para las ARISTAS (CONEXIONES) en prospectiva
+        const DATOS_PROSPECTIVA_ARISTAS = [];
+        
+        // NUEVA LÓGICA: Generar aristas de prospectiva dinámicamente para TODAS las redes externas
+        DATOS_REALES_COMPLETOS.forEach(redExterna => {
+            let targetRedInterna = "Red de semilleros"; // Conexión por defecto
+            let connectionTitle = "Potencial de articulación con semilleros de investigación";
+            const dinamizador = redExterna.dinamizador.toUpperCase();
+
+            // Lógica para asignar conexiones prospectivas relevantes basadas en el dinamizador
+            if (dinamizador.includes("ECAPMA") || dinamizador.includes("ECBTI")) {
+                targetRedInterna = "Red de investigación";
+                connectionTitle = "Potencial de articulación con proyectos de investigación aplicada";
+            } else if (dinamizador.includes("ECACEN") || dinamizador.includes("VIEM")) {
+                targetRedInterna = "Red de gestión de innovación y emprendimiento zonal";
+                connectionTitle = "Sinergia potencial para nuevos emprendimientos y proyectos de innovación";
+            } else if (dinamizador.includes("ECEDU")) {
+                targetRedInterna = "Red del sistema educativo";
+                connectionTitle = "Fortalecimiento de la articulación con el sistema educativo formal";
+            } else if (dinamizador.includes("ECSAH") || dinamizador.includes("ECJP") || dinamizador.includes("OIR")) {
+                targetRedInterna = "Red de cursos SISSU";
+                connectionTitle = "Oportunidad de proyectos de impacto social a través del SISSU";
+            } else if (dinamizador.includes("ECISA")) {
+                targetRedInterna = "Red de componente práctico";
+                connectionTitle = "Expansión de escenarios para prácticas profesionales en salud";
+            }
+
+            DATOS_PROSPECTIVA_ARISTAS.push({
+                from_red_externa: redExterna.red_secundaria,
+                to_red_interna: targetRedInterna,
+                title: connectionTitle
+            });
+        });
+
+        // Añadir conexiones específicas a redes prospectivas (nodos estrella) que ya teníamos
+        DATOS_PROSPECTIVA_ARISTAS.push(
+            { from_red_externa: "Red Alianza Cacao+", to_red_prospectiva: "Red de estudiantes", title: "Prácticas y proyectos estudiantiles en sector Cacao" },
+            { from_red_externa: "Red Ecoturística", to_red_prospectiva: "Red de INVIL", title: "Fortalecimiento de turismo con bilingüismo" },
+            { from_red_externa: "Red de egresados y graduados REDSEG", to_red_prospectiva: "Red de estamentos", title: "Vinculación de egresados con estamentos universitarios" }
+        );
+
+
+        // Función para generar ID único
+        function generateId(text) {
+            return text.toLowerCase().replace(/[^a-z0-9\s]/g, '').replace(/\s+/g, '_').substring(0, 50);
+        }
+
+        // Función para construir índice de búsqueda y mapeo de centros
+        function buildSearchIndexAndCenterMapping() {
+            centerNetworks = {};
+            searchIndex = [];
+
+            DATOS_REALES_COMPLETOS.forEach((redData, index) => {
+                // Mapear por centro
+                if (!centerNetworks[redData.nodo_principal]) {
+                    centerNetworks[redData.nodo_principal] = [];
+                }
+                centerNetworks[redData.nodo_principal].push({
+                    ...redData,
+                    index: index
+                });
+
+                // Construir índice de búsqueda
+                const searchItem = {
+                    type: 'red_externa',
+                    id: generateId(`red_ext_${redData.red_secundaria}`),
+                    name: redData.red_secundaria,
+                    center: redData.nodo_principal,
+                    dinamizador: redData.dinamizador,
+                    actorCount: redData.actores.length,
+                    internalNetworkCount: redData.redes_internas.length,
+                    searchTerms: [
+                        redData.red_secundaria,
+                        redData.nodo_principal,
+                        redData.dinamizador,
+                        ...redData.redes_internas,
+                        ...redData.actores.map(a => a.nombre),
+                        ...redData.actores.map(a => a.sector)
+                    ].join(' ').toLowerCase()
+                };
+                searchIndex.push(searchItem);
+
+                // Añadir actores al índice
+                redData.actores.forEach(actor => {
+                    searchIndex.push({
+                        type: 'actor',
+                        id: generateId(`actor_${actor.nombre}`),
+                        name: actor.nombre,
+                        sector: actor.sector,
+                        parentNetwork: redData.red_secundaria,
+                        center: redData.nodo_principal,
+                        searchTerms: [
+                            actor.nombre,
+                            actor.sector,
+                            redData.red_secundaria,
+                            redData.nodo_principal
+                        ].join(' ').toLowerCase()
+                    });
+                });
+
+                // Añadir redes internas al índice
+                redData.redes_internas.forEach(redInterna => {
+                    searchIndex.push({
+                        type: 'red_interna',
+                        id: generateId(`red_int_${redInterna}`),
+                        name: redInterna,
+                        parentNetwork: redData.red_secundaria,
+                        center: redData.nodo_principal,
+                        searchTerms: [
+                            redInterna,
+                            redData.red_secundaria,
+                            redData.nodo_principal
+                        ].join(' ').toLowerCase()
+                    });
+                });
+            });
+            console.log(`📋 Índice PATRIA construido: ${searchIndex.length} elementos`);
+            console.log(`🏢 Centros identificados: ${Object.keys(centerNetworks).length}`);
+        }
+
+        // Función para inicializar selectores y búsqueda
+        function initializeAdvancedNavigation() {
+            buildSearchIndexAndCenterMapping();
+            initializeCenterSelector();
+            initializeSmartSearch();
+        }
+
+        // Función para inicializar selector de centros
+        function initializeCenterSelector() {
+            const centerSelector = document.getElementById('centerSelector');
+            const centerDropdown = document.getElementById('centerDropdown');
+            const centerSelectorText = document.getElementById('centerSelectorText');
+
+            // Poblar dropdown con centros
+            const sortedCenters = Object.keys(centerNetworks).sort();
+            centerDropdown.innerHTML = `
+                <div class="dropdown-item font-semibold text-gray-500 text-xs uppercase tracking-wide">
+                    Todos los Centros ZCORI
+                </div>
+                ${sortedCenters.map(center => {
+                    const networkCount = centerNetworks[center].length;
+                    return `
+                        <div class="dropdown-item" onclick="selectCenter('${center}')">
+                            <div class="flex justify-between items-center">
+                                <span class="font-medium">${center}</span>
+                                <span class="center-badge">${networkCount} ${networkCount === 1 ? 'red' : 'redes'}</span>
+                            </div>
+                        </div>
+                    `;
+                }).join('')}
+            `;
+            
+            // Toggle dropdown
+            centerSelector.addEventListener('click', function(e) {
+                e.stopPropagation();
+                const isActive = centerDropdown.classList.contains('active');
+                closeAllDropdowns();
+                if (!isActive) {
+                    centerDropdown.classList.add('active');
+                }
+            });
+
+            // Cerrar dropdown al hacer click fuera
+            document.addEventListener('click', function() {
+                centerDropdown.classList.remove('active');
+            });
+        }
+        
+        // Función para seleccionar un centro específico
+        function selectCenter(centerName) {
+            const centerDropdown = document.getElementById('centerDropdown');
+            const centerSelectorText = document.getElementById('centerSelectorText');
+            centerSelectorText.textContent = `📍 ${centerName}`;
+            centerDropdown.classList.remove('active');
+
+            currentCenterFilter = centerName;
+            currentSearchFilter = null; // Limpiar búsqueda
+            document.getElementById('searchInput').value = '';
+
+            applySpecificFilter('center', centerName);
+            console.log(`🏢 Centro seleccionado en PATRIA: ${centerName} (${centerNetworks[centerName].length} redes)`);
+        }
+
+        // Función para inicializar búsqueda inteligente
+        function initializeSmartSearch() {
+            const searchInput = document.getElementById('searchInput');
+            const searchResults = document.getElementById('searchResults');
+            let searchTimeout;
+
+            searchInput.addEventListener('input', function(e) {
+                const query = e.target.value.trim();
+                clearTimeout(searchTimeout);
+                searchTimeout = setTimeout(() => {
+                    if (query.length >= 2) {
+                        performSmartSearch(query);
+                    } else {
+                        searchResults.classList.remove('active');
+                        searchResults.innerHTML = '';
+                    }
+                }, 300);
+            });
+
+            searchInput.addEventListener('keydown', function(e) {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    const query = e.target.value.trim();
+                    if (query.length >= 2) {
+                        performSmartSearch(query, true);
+                    }
+                }
+            });
+
+            // Cerrar resultados al hacer click fuera
+            document.addEventListener('click', function(e) {
+                if (!searchInput.contains(e.target) && !searchResults.contains(e.target)) {
+                    searchResults.classList.remove('active');
+                }
+            });
+        }
+        
+        // Función para realizar búsqueda inteligente
+        function performSmartSearch(query, executeFirst = false) {
+            const searchResults = document.getElementById('searchResults');
+            const searchTermsLower = query.toLowerCase().split(' ').filter(term => term.length > 0);
+            
+            // Buscar elementos que coincidan
+            const results = searchIndex.filter(item => {
+                return searchTermsLower.some(term => item.searchTerms.includes(term));
+            });
+            
+            // Ordenar por relevancia (más coincidencias = mayor relevancia)
+            results.sort((a, b) => {
+                const scoreA = searchTermsLower.reduce((score, term) => {
+                    return score + (a.searchTerms.split(term).length - 1);
+                }, 0);
+                const scoreB = searchTermsLower.reduce((score, term) => {
+                    return score + (b.searchTerms.split(term).length - 1);
+                }, 0);
+                return scoreB - scoreA;
+            });
+            
+            // Limitar resultados
+            const limitedResults = results.slice(0, 10);
+
+            if (limitedResults.length === 0) {
+                searchResults.innerHTML = `
+                    <div class="search-result-item">
+                        <div class="text-gray-500 text-center">
+                            <span>❌ No se encontraron resultados en PATRIA para "${query}"</span>
+                        </div>
+                    </div>
+                `;
+            } else {
+                searchResults.innerHTML = `
+                    <div class="dropdown-item font-semibold text-gray-500 text-xs uppercase tracking-wide">
+                        ${limitedResults.length} resultado${limitedResults.length !== 1 ? 's' : ''} PATRIA
+                    </div>
+                    ${limitedResults.map(result => createSearchResultHTML(result, searchTermsLower)).join('')}
+                `;
+                // Ejecutar primera búsqueda si se presionó Enter
+                if (executeFirst && limitedResults.length > 0) {
+                    selectSearchResult(limitedResults[0]);
+                }
+            }
+            searchResults.classList.add('active');
+        }
+        
+        // Función para crear HTML de resultado de búsqueda
+        function createSearchResultHTML(result, searchTerms) {
+            const highlightText = (text) => {
+                let highlighted = text;
+                searchTerms.forEach(term => {
+                    const regex = new RegExp(`(${term})`, 'gi');
+                    highlighted = highlighted.replace(regex, '<span class="highlight">$1</span>');
+                });
+                return highlighted;
+            };
+
+            const typeEmojis = {
+                'red_externa': '🌐',
+                'actor': '👥',
+                'red_interna': '🔗'
+            };
+            const typeLabels = {
+                'red_externa': 'Red Externa',
+                'actor': 'Actor',
+                'red_interna': 'Red Interna'
+            };
+            
+            return `
+                <div class="search-result-item" onclick="selectSearchResult(${JSON.stringify(result).replace(/"/g, '&quot;')})">
+                    <div class="flex items-start justify-between">
+                        <div class="flex-1">
+                            <div class="flex items-center gap-2 mb-1">
+                                <span class="text-lg">${typeEmojis[result.type]}</span>
+                                <span class="font-medium">${highlightText(result.name)}</span>
+                                <span class="filter-badge">${typeLabels[result.type]}</span>
+                            </div>
+                            <div class="text-sm text-gray-600">
+                                ${result.center ? `📍 ${result.center}` : ''}
+                                ${result.sector ? ` | ${result.sector}` : ''}
+                                ${result.parentNetwork ? ` | ${highlightText(result.parentNetwork)}` : ''}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        // Función para seleccionar resultado de búsqueda
+        function selectSearchResult(result) {
+            const searchResults = document.getElementById('searchResults');
+            currentSearchFilter = result;
+            currentCenterFilter = null; // Limpiar filtro de centro
+            document.getElementById('centerSelectorText').textContent = 'Seleccionar Centro...';
+            searchResults.classList.remove('active');
+
+            applySpecificFilter('search', result);
+            console.log(`🔍 PATRIA - Resultado seleccionado: ${result.name} (${result.type})`);
+        }
+
+        // Función para aplicar filtros específicos
+        function applySpecificFilter(type, data) {
+            const networkInfoBar = document.getElementById('networkInfoBar');
+            const activeNetworkName = document.getElementById('activeNetworkName');
+            const activeNetworkCenter = document.getElementById('activeNetworkCenter');
+            const activeNetworkStats = document.getElementById('activeNetworkStats');
+
+            // Limpiar filtros regulares
+            deactivateAll();
+            
+            let targetNetworks = [];
+            let infoText = '';
+            let centerText = '';
+            let statsText = '';
+
+            if (type === 'center') {
+                // Filtrar por centro
+                targetNetworks = centerNetworks[data];
+                infoText = `Centro ${data}`;
+                centerText = data;
+                statsText = `${targetNetworks.length} redes`;
+
+                // Activar filtros relevantes
+                activeFilters.add('centro');
+                activeFilters.add('redExterna');
+                
+                // Actualizar botones
+                const centroBtn = document.querySelector('[data-filter="centro"]');
+                const redExternaBtn = document.querySelector('[data-filter="redExterna"]');
+                if (centroBtn) centroBtn.classList.add('active');
+                if (redExternaBtn) redExternaBtn.classList.add('active');
+
+            } else if (type === 'search') {
+                // Filtrar por búsqueda
+                if (data.type === 'red_externa') {
+                    const redData = DATOS_REALES_COMPLETOS.find(r => r.red_secundaria === data.name);
+                    if (redData) {
+                        targetNetworks = [redData];
+                        infoText = data.name;
+                        centerText = data.center;
+                        statsText = `${data.actorCount} actores, ${data.internalNetworkCount} redes internas`;
+                        // Activar todos los filtros relevantes
+                        activeFilters.add('centro');
+                        activeFilters.add('redExterna');
+                        activeFilters.add('redInterna');
+                        // Añadir sectores de actores
+                        redData.actores.forEach(actor => {
+                            activeFilters.add(actor.sector);
+                        });
+                    }
+                } else if (data.type === 'actor') {
+                    const redData = DATOS_REALES_COMPLETOS.find(r => r.red_secundaria === data.parentNetwork);
+                    if (redData) {
+                        targetNetworks = [redData];
+                        infoText = `Actor: ${data.name}`;
+                        centerText = data.center;
+                        statsText = `${data.sector} | Red: ${data.parentNetwork}`;
+                        // Activar filtros específicos para el actor
+                        activeFilters.add('centro');
+                        activeFilters.add('redExterna');
+                        activeFilters.add('redInterna');
+                        activeFilters.add(data.sector);
+                    }
+                } else if (data.type === 'red_interna') {
+                    const redData = DATOS_REALES_COMPLETOS.find(r => r.red_secundaria === data.parentNetwork);
+                    if (redData) {
+                        targetNetworks = [redData];
+                        infoText = `Red Interna: ${data.name}`;
+                        centerText = data.center;
+                        statsText = `Pertenece a: ${data.parentNetwork}`;
+                        activeFilters.add('centro');
+                        activeFilters.add('redExterna');
+                        activeFilters.add('redInterna');
+                    }
+                }
+                
+                // Actualizar botones activos
+                document.querySelectorAll('.toggle-btn').forEach(btn => {
+                    const filterType = btn.getAttribute('data-filter');
+                    if (activeFilters.has(filterType)) {
+                        btn.classList.add('active');
+                    }
+                });
+            }
+
+            // Mostrar barra de información
+            activeNetworkName.textContent = infoText;
+            activeNetworkCenter.textContent = centerText;
+            activeNetworkStats.textContent = statsText;
+            networkInfoBar.style.display = 'flex';
+
+            // Actualizar visualización
+            updateCounters();
+            updateNetworkVisualization();
+            updateAdvancedInfoPanel(type, data, targetNetworks);
+        }
+
+        // Función para limpiar selección específica
+        function clearSpecificSelection() {
+            const networkInfoBar = document.getElementById('networkInfoBar');
+            currentCenterFilter = null;
+            currentSearchFilter = null;
+
+            // Resetear selectores
+            document.getElementById('centerSelectorText').textContent = 'Seleccionar Centro...';
+            document.getElementById('searchInput').value = '';
+            document.getElementById('searchResults').classList.remove('active');
+            
+            // Ocultar barra
+            networkInfoBar.style.display = 'none';
+
+            // Desactivar filtros
+            deactivateAll();
+            console.log('🧹 PATRIA - Selección específica limpiada');
+        }
+        
+        // Función para cerrar todos los dropdowns
+        function closeAllDropdowns() {
+            document.getElementById('centerDropdown').classList.remove('active');
+            document.getElementById('searchResults').classList.remove('active');
+        }
+
+        // Función para actualizar panel de información avanzado
+        function updateAdvancedInfoPanel(filterType, data, targetNetworks) {
+            const panel = document.getElementById('infoPanel');
+            const content = document.getElementById('infoPanelContent');
+            let infoContent = '';
+
+            if (filterType === 'center') {
+                const totalActors = targetNetworks.reduce((sum, net) => sum + net.actores.length, 0);
+                const totalInternalNetworks = [...new Set(targetNetworks.flatMap(net => net.redes_internas))].length;
+                infoContent = `
+                    <h3 class="text-xl font-bold text-blue-800 mb-3">🏢 Centro ${data} - PATRIA</h3>
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
+                        <div class="bg-blue-50 p-4 rounded-lg text-center">
+                            <div class="text-2xl font-bold text-blue-600">${targetNetworks.length}</div>
+                            <div class="text-sm text-blue-500">Redes Externas</div>
+                        </div>
+                        <div class="bg-green-50 p-4 rounded-lg text-center">
+                            <div class="text-2xl font-bold text-green-600">${totalActors}</div>
+                            <div class="text-sm text-green-500">Actores Totales</div>
+                        </div>
+                        <div class="bg-purple-50 p-4 rounded-lg text-center">
+                            <div class="text-2xl font-bold text-purple-600">${totalInternalNetworks}</div>
+                            <div class="text-sm text-purple-500">Redes Internas</div>
+                        </div>
+                    </div>
+                    <div class="space-y-3">
+                        <h4 class="font-semibold text-gray-800">🌐 Redes del Centro:</h4>
+                        ${targetNetworks.map(net => `
+                            <div class="bg-gray-50 p-3 rounded-lg">
+                                <div class="font-medium text-gray-800">${net.red_secundaria}</div>
+                                <div class="text-sm text-gray-600 mt-1">
+                                    👥 ${net.actores.length} actores | 🔗 ${net.redes_internas.length} redes internas
+                                </div>
+                            </div>
+                        `).join('')}
+                    </div>
+                `;
+            } else if (filterType === 'search' && data.type === 'red_externa') {
+                const redData = targetNetworks[0];
+                if (redData) {
+                    infoContent = `
+                        <h3 class="text-xl font-bold text-blue-800 mb-3">🌐 ${redData.red_secundaria} - PATRIA</h3>
+                        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
+                            <div class="bg-blue-50 p-4 rounded-lg text-center">
+                                <div class="text-2xl font-bold text-blue-600">${redData.actores.length}</div>
+                                <div class="text-sm text-blue-500">Actores</div>
+                            </div>
+                            <div class="bg-green-50 p-4 rounded-lg text-center">
+                                <div class="text-2xl font-bold text-green-600">${redData.redes_internas.length}</div>
+                                <div class="text-sm text-green-500">Redes Internas</div>
+                            </div>
+                            <div class="bg-purple-50 p-4 rounded-lg text-center">
+                                <div class="text-lg font-bold text-purple-600">${redData.nodo_principal}</div>
+                                <div class="text-sm text-purple-500">Centro</div>
+                            </div>
+                        </div>
+                        <div class="space-y-3">
+                            <div class="bg-amber-50 p-3 rounded-lg">
+                                <h4 class="font-semibold text-amber-800">👨‍💼 Dinamizador:</h4>
+                                <p class="text-amber-700">${redData.dinamizador}</p>
+                            </div>
+                            <div class="bg-blue-50 p-3 rounded-lg">
+                                <h4 class="font-semibold text-blue-800">🔗 Redes Internas (${redData.redes_internas.length}):</h4>
+                                <div class="flex flex-wrap gap-1 mt-2">
+                                    ${redData.redes_internas.map(red => 
+                                          `<span class="bg-blue-100 text-blue-800 px-2 py-1 rounded text-xs">${red}</span>`
+                                    ).join('')}
+                                </div>
+                            </div>
+                            <div class="bg-green-50 p-3 rounded-lg">
+                                <h4 class="font-semibold text-green-800">👥 Actores por Sector:</h4>
+                                ${Object.entries(redData.actores.reduce((acc, actor) => {
+                                    acc[actor.sector] = (acc[actor.sector] || 0) + 1;
+                                    return acc;
+                                }, {})).map(([sector, count]) => 
+                                      `<div class="flex justify-between items-center mt-1">
+                                        <span class="text-green-700">${sector}</span>
+                                        <span class="bg-green-100 text-green-800 px-2 py-1 rounded text-xs">${count}</span>
+                                    </div>`
+                                ).join('')}
+                            </div>
+                        </div>
+                    `;
+                }
+            }
+            content.innerHTML = infoContent;
+            panel.classList.add('active');
+        }
+
+        // Función MEJORADA para crear estructura con CONEXIONES TOTALES MÚLTIPLES Y MEJORAS VISUALES
+        function createTotalConnectionsNetworkStructure() {
+            const nodes = [];
+            const edges = [];
+            const nodeIds = new Set();
+            let totalConnectionsCreated = 0;
+            let actorToExternalConnections = 0;
+            let actorToInternalConnections = 0;
+            console.log("🔧 PATRIA - Construyendo red con mejoras visuales...");
+
+            // 1. Crear nodo central UNAD con MAYOR DESTAQUE
+            const unadId = 'unad_zcori';
+            nodes.push({
+                id: unadId,
+                label: 'UNAD ZCORI',
+                group: 'unad',
+                color: SECTOR_COLORS['unad'],
+                size: 35,
+                font: { 
+                     size: 20,
+                    color: '#1f2937', 
+                     multi: true, 
+                     strokeWidth: 3, 
+                    strokeColor: '#ffffff'
+                 },
+                borderWidth: 4,
+                shadow: true
+            });
+            nodeIds.add(unadId);
+
+            // 2. Crear centros (7 centros REALES)
+            const centros = [...new Set(DATOS_REALES_COMPLETOS.map(d => d.nodo_principal))];
+            const centroIds = {};
+            centros.forEach(centro => {
+                const centroId = generateId(`centro_${centro}`);
+                nodes.push({
+                    id: centroId,
+                    label: `Centro\n${centro}`,
+                    group: 'centro',
+                    color: SECTOR_COLORS['centro'],
+                    size: 22,
+                    font: { size: 14, color: '#1f2937', multi: true, strokeWidth: 1, strokeColor: '#ffffff' }
+                });
+                nodeIds.add(centroId);
+                centroIds[centro] = centroId;
+                edges.push({ from: unadId, to: centroId, length: 200, width: 4, color: '#22c55e' });
+                totalConnectionsCreated++;
+            });
+
+            // 3. Crear redes externas (TODAS las 40 redes)
+            const redExternaIds = {};
+            DATOS_REALES_COMPLETOS.forEach(redData => {
+                const redId = generateId(`red_ext_${redData.red_secundaria}`);
+                nodes.push({
+                    id: redId,
+                    label: redData.red_secundaria,
+                    group: 'redExterna',
+                    color: SECTOR_COLORS['redExterna'],
+                    size: 18,
+                    font: { size: 11, color: '#1f2937' },
+                    dinamizador: redData.dinamizador
+                });
+                nodeIds.add(redId);
+                redExternaIds[redData.red_secundaria] = redId;
+                const centroId = centroIds[redData.nodo_principal];
+                if (centroId) {
+                    edges.push({ from: centroId, to: redId, length: 150, width: 3, color: '#3b82f6' });
+                    totalConnectionsCreated++;
+                }
+            });
+
+            // 4. Crear redes internas y TODAS las conexiones múltiples de actores
+            const redesInternasCreadas = new Set();
+            const redInternaIds = new Map();
+            DATOS_REALES_COMPLETOS.forEach(redData => {
+                const redExternaId = redExternaIds[redData.red_secundaria];
+
+                redData.redes_internas.forEach(redInterna => {
+                    const redInternaId = generateId(`red_int_${redInterna}`);
+                    if (!redesInternasCreadas.has(redInternaId)) {
+                        nodes.push({
+                            id: redInternaId,
+                            label: redInterna,
+                            group: 'redInterna',
+                            color: SECTOR_COLORS['redInterna'],
+                            size: 14,
+                            font: { size: 9, color: '#1f2937' }
+                        });
+                        nodeIds.add(redInternaId);
+                        redesInternasCreadas.add(redInternaId);
+                        redInternaIds.set(redInterna, redInternaId);
+                    }
+                    if (redExternaId && !edges.some(e => e.from === redExternaId && e.to === redInternaId)) {
+                        edges.push({ from: redExternaId, to: redInternaId, length: 120, width: 2, color: '#f59e0b' });
+                        totalConnectionsCreated++;
+                    }
+                });
+
+                redData.actores.forEach(actor => {
+                    const actorId = generateId(`actor_${actor.nombre}`);
+                    if (!nodeIds.has(actorId)) {
+                        nodes.push({
+                            id: actorId,
+                            label: actor.nombre,
+                            group: actor.sector,
+                            color: SECTOR_COLORS[actor.sector] || SECTOR_COLORS['Sin clasificar'],
+                            size: 12,
+                            font: { size: 8, color: '#1f2937' },
+                            sector: actor.sector
+                        });
+                        nodeIds.add(actorId);
+                    }
+                    
+                    redData.redes_internas.forEach(redInterna => {
+                        const redInternaId = redInternaIds.get(redInterna);
+                        if (redInternaId && !edges.some(e => e.from === redInternaId && e.to === actorId)) {
+                            edges.push({ from: redInternaId, to: actorId, length: 100, width: 0.7, color: '#6b7280' });
+                            totalConnectionsCreated++;
+                            actorToInternalConnections++;
+                        }
+                    });
+
+                    if (redExternaId && !edges.some(e => e.from === redExternaId && e.to === actorId)) {
+                        edges.push({ from: redExternaId, to: actorId, length: 90, width: 1.5, color: '#8b5cf6', dashes: [5, 5] });
+                        totalConnectionsCreated++;
+                        actorToExternalConnections++;
+                    }
+                });
+            });
+            
+            // 5. Crear y conectar la nueva "Red de Docentes"
+            const redDocentesId = 'red_interna_docentes_global';
+            if (!nodeIds.has(redDocentesId)) {
+                nodes.push({
+                    id: redDocentesId,
+                    label: 'Red de Docentes',
+                    group: 'redInterna',
+                    color: SECTOR_COLORS['redInterna'],
+                    size: 16,
+                    font: { size: 10, color: '#1f2937', strokeWidth: 1, strokeColor: '#ffffff' }
+                });
+                nodeIds.add(redDocentesId);
+                redesInternasCreadas.add(redDocentesId);
+            }
+            Object.values(centroIds).forEach(centroId => {
+                edges.push({ from: centroId, to: redDocentesId, length: 180, width: 2.5, color: '#c084fc', dashes: true });
+                totalConnectionsCreated++;
+            });
+            Object.values(redExternaIds).forEach(redExternaId => {
+                edges.push({ from: redExternaId, to: redDocentesId, length: 140, width: 1.5, color: '#f87171', dashes: true });
+                totalConnectionsCreated++;
+            });
+            
+            // 6. NUEVO: Crear y conectar las REDES EN PROSPECTIVA
+            const redProspectivaIds = {};
+            let prospectiveNodesCount = 0;
+            const uniqueProspectiveNetworks = [...new Set(DATOS_PROSPECTIVA.map(p => p.to_red_prospectiva))];
+            
+            uniqueProspectiveNetworks.forEach(prospectivaName => {
+                 const prospectivaId = generateId(`prospectiva_${prospectivaName}`);
+                 if (!nodeIds.has(prospectivaId)) {
+                    nodes.push({
+                        id: prospectivaId,
+                        label: prospectivaName,
+                        group: 'redProspectiva',
+                        color: SECTOR_COLORS['redProspectiva'],
+                        shape: 'star', // Forma de estrella para destacar
+                        size: 20,
+                        font: { size: 12, color: '#1f2937', strokeWidth: 1, strokeColor: '#ffffff' }
+                    });
+                    nodeIds.add(prospectivaId);
+                    redProspectivaIds[prospectivaName] = prospectivaId;
+                    prospectiveNodesCount++;
+                }
+            });
+
+            DATOS_PROSPECTIVA.forEach(prospectiva => {
+                const fromId = redExternaIds[prospectiva.from_red_externa];
+                const toId = redProspectivaIds[prospectiva.to_red_prospectiva];
+                if (fromId && toId) {
+                    edges.push({
+                        from: fromId,
+                        to: toId,
+                        length: 160,
+                        width: 3,
+                        color: { color: SECTOR_COLORS['redProspectiva'], highlight: '#ef4444' },
+                        dashes: [10, 5, 2, 5] // Patrón de línea distintivo
+                    });
+                    totalConnectionsCreated++;
+                }
+            });
+
+            // 7. NUEVO: Crear ARISTAS PROSPECTIVAS (Externa -> Interna / Prospectiva)
+            let prospectiveEdgesCount = 0;
+            DATOS_PROSPECTIVA_ARISTAS.forEach(arista => {
+                const fromId = redExternaIds[arista.from_red_externa];
+                let toId = null;
+
+                if (arista.to_red_interna) { // Conexión a red interna existente
+                    toId = redInternaIds.get(arista.to_red_interna);
+                } else if (arista.to_red_prospectiva) { // Conexión a red prospectiva
+                    toId = redProspectivaIds[arista.to_red_prospectiva];
+                }
+
+                if (fromId && toId) {
+                    edges.push({
+                        from: fromId,
+                        to: toId,
+                        length: 200,
+                        width: 2.5,
+                        color: { color: SECTOR_COLORS['redProspectiva'], highlight: '#ef4444' },
+                        dashes: [10, 5],
+                        title: arista.title || 'Conexión Prospectiva'
+                    });
+                    totalConnectionsCreated++;
+                    prospectiveEdgesCount++;
+                }
+            });
+
+
+            // ACTUALIZACIÓN FINAL: Poblar estadísticas y contadores de botones
+            connectionStats = {
+                totalNodes: nodes.length,
+                totalEdges: edges.length,
+                unadNodes: 1,
+                centroNodes: centros.length,
+                redExternaNodes: DATOS_REALES_COMPLETOS.length,
+                redInternaNodes: redesInternasCreadas.size,
+                redProspectivaNodes: prospectiveNodesCount,
+                prospectiveEdges: prospectiveEdgesCount,
+                actorNodes: nodes.filter(n => !['unad', 'centro', 'redExterna', 'redInterna', 'redProspectiva'].includes(n.group)).length,
+                actorToExternalConnections: actorToExternalConnections,
+                actorToInternalConnections: actorToInternalConnections,
+                totalConnectionsCreated: totalConnectionsCreated,
+                averageInternalConnectionsPerActor: Math.round(actorToInternalConnections / DATOS_REALES_COMPLETOS.reduce((sum, red) => sum + red.actores.length, 0) * 100) / 100
+            };
+
+            // Actualizar contadores de los botones
+            document.getElementById('centroCount').textContent = connectionStats.centroNodes;
+            document.getElementById('redExternaCount').textContent = connectionStats.redExternaNodes;
+            document.getElementById('redInternaCount').textContent = connectionStats.redInternaNodes;
+            
+            totalInternalConnections = actorToInternalConnections;
+            console.log(`✅ PATRIA - Red completa y actualizada creada:`);
+            console.log(`   📊 ${nodes.length} nodos totales (incluyendo ${connectionStats.redProspectivaNodes} en prospectiva)`);
+            console.log(`   🔗 ${edges.length} conexiones totales (incluyendo ${connectionStats.prospectiveEdges} aristas prospectivas)`);
+            return { nodes, edges };
+        }
+
+        // Función MEJORADA para verificar conexiones totales
+        function verifyTotalConnections() {
+            console.log("🔍 PATRIA - Verificando sistema completo...");
+            const verification = {
+                totalCenters: Object.keys(centerNetworks).length,
+                totalSearchableItems: searchIndex.length,
+                centerNetworkCounts: {},
+                searchTypeCounts: {}
+            };
+            // Verificar centros
+            Object.entries(centerNetworks).forEach(([center, networks]) => {
+                verification.centerNetworkCounts[center] = networks.length;
+            });
+            // Verificar índice de búsqueda
+            searchIndex.forEach(item => {
+                verification.searchTypeCounts[item.type] = (verification.searchTypeCounts[item.type] || 0) + 1;
+            });
+            // Mostrar resultado de verificación
+            const verificationStatus = document.getElementById('verificationStatus');
+            const totalNetworks = Object.values(verification.centerNetworkCounts).reduce((a, b) => a + b, 0);
+            verificationStatus.textContent = `✅ PATRIA ACTIVO: ${verification.totalCenters} centros | ${verification.totalSearchableItems} elementos IA`;
+            verificationStatus.parentElement.style.background = 'linear-gradient(135deg, #10b981, #059669)';
+            // Log detallado
+            console.log("📊 VERIFICACIÓN PATRIA:");
+            console.log(`   🏢 Centros disponibles: ${verification.totalCenters}`);
+            console.log(`   🌐 Total redes por centro: ${totalNetworks}`);
+            console.log(`   🔍 Elementos en IA: ${verification.totalSearchableItems}`);
+            return verification;
+        }
+
+        // Funciones existentes (preservadas con nombres PATRIA)
+        function toggleFilter(filterType) {
+            // Solo aplicar si no hay filtros específicos activos
+            if (currentCenterFilter || currentSearchFilter) {
+                return;
+            }
+            const button = document.querySelector(`[data-filter="${filterType}"]`);
+            if (activeFilters.has(filterType)) {
+                // DESACTIVAR: Remover filtro
+                activeFilters.delete(filterType);
+                button.classList.remove('active');
+                console.log(`🔴 PATRIA - Desactivando filtro: ${filterType}`);
+            } else {
+                // ACTIVAR: Añadir filtro
+                activeFilters.add(filterType);
+                button.classList.add('active');
+                console.log(`🟢 PATRIA - Activando filtro: ${filterType}`);
+            }
+            // Actualizar contadores y visualización
+            updateCounters();
+            updateNetworkVisualization();
+            updateInfoPanel();
+        }
+
+        function updateCounters() {
+            document.getElementById('filterCount').textContent = activeFilters.size;
+            // Contar nodos visibles
+            let visibleNodeCount = 0;
+            if (activeFilters.size > 0) {
+                 visibleNodeCount = allNodes.filter(node => {
+                    return activeFilters.has(node.group) ||
+                            activeFilters.has(node.sector) ||
+                           (activeFilters.has('unad') && node.group === 'unad');
+                }).length;
+            }
+            document.getElementById('nodeCount').textContent = visibleNodeCount;
+            if (visData && visData.edges) {
+                 document.getElementById('edgeCount').textContent = visData.edges.length;
+            } else {
+                document.getElementById('edgeCount').textContent = 0;
+            }
+        }
+        
+        function updateNetworkVisualization() {
+            if (!network || !allNodes) return;
+
+            let visibleNodes = [];
+            if (activeFilters.size === 0) {
+                // Si no hay filtros activos, no mostrar nada
+                visibleNodes = [];
+            } else {
+                // Mostrar nodos según filtros activos
+                visibleNodes = allNodes.filter(node => {
+                    return activeFilters.has(node.group) ||
+                            activeFilters.has(node.sector) ||
+                           (activeFilters.has('unad') && node.group === 'unad');
+                });
+            }
+
+            // Filtrar edges relacionados
+            const nodeIds = new Set(visibleNodes.map(n => n.id));
+            const visibleEdges = allEdges.filter(e =>
+                nodeIds.has(e.from) && nodeIds.has(e.to)
+            );
+            
+            // Actualizar visualización
+            visData.nodes.clear();
+            visData.edges.clear();
+            if (visibleNodes.length > 0) {
+                visData.nodes.add(visibleNodes);
+                visData.edges.add(visibleEdges);
+                // Centrar vista después de un breve delay
+                setTimeout(() => {
+                    network.fit({
+                         animation: {
+                             duration: 1000,
+                             easingFunction: 'easeInOutQuad'
+                         }
+                     });
+                }, 300);
+            }
+            console.log(`📊 PATRIA - Visualización: ${visibleNodes.length} nodos, ${visibleEdges.length} conexiones`);
+            
+            // Actualizar contador de edges
+            updateCounters();
+        }
+
+        function updateInfoPanel() {
+            const panel = document.getElementById('infoPanel');
+            const content = document.getElementById('infoPanelContent');
+            
+            if (activeFilters.size === 0) {
+                content.innerHTML = '<p class="text-center text-gray-500 italic">🎯 Usa PATRIA para explorar la red territorial con navegación inteligente</p>';
+                panel.classList.add('active');
+                return;
+            }
+            
+            let infoContent = '';
+            if (activeFilters.size === 1) {
+                const filterType = Array.from(activeFilters)[0];
+                const filterNames = {
+                    'unad': 'UNAD Central - Nodo Coordinador con Logo y Destaque',
+                    'centro': 'Centros Regionales - Nodos Territoriales',
+                    'redExterna': 'Redes Externas - Redes con IA y Navegación',
+                    'redInterna': 'Redes Internas - Conexiones Optimizadas',
+                    'Sector Público': 'Sector Público - Instituciones Gubernamentales',
+                    'Academia': 'Academia - Universidades y Centros Educativos',
+                    'Sociedad Civil': 'Sociedad Civil - Organizaciones Comunitarias',
+                    'Empresa': 'Empresas - Sector Productivo Privado'
+                };
+                infoContent = `
+                    <h3 class="text-xl font-bold text-blue-800 mb-3">🎯 ${filterNames[filterType] || filterType}</h3>
+                    <p class="text-blue-700 mb-3">Filtro PATRIA activo: <strong>${filterType}</strong></p>
+                    <div class="bg-gradient-to-r from-blue-50 to-indigo-50 p-4 rounded-lg border border-blue-200">
+                        <h4 class="font-semibold text-blue-800 mb-2">🧠 PATRIA - Análisis con IA</h4>
+                        <p class="text-blue-700 text-sm">Sistema de análisis territorial potenciado con inteligencia artificial para exploración específica por centro geográfico y búsqueda semántica avanzada.</p>
+                    </div>
+                `;
+            } else {
+                 const activeFilterNames = Array.from(activeFilters).join(', ');
+                 infoContent = `
+                    <h3 class="text-xl font-bold text-blue-800 mb-3">🔍 Vista Combinada PATRIA</h3>
+                    <p class="text-blue-700 mb-3">Filtros activos: <strong>${activeFilterNames}</strong></p>
+                    <p class="text-gray-700 mb-4">Visualización multi-filtro con análisis territorial e IA.</p>
+                `;
+            }
+            content.innerHTML = infoContent;
+            panel.classList.add('active');
+        }
+
+        // Funciones de acción rápida (preservadas)
+        function activateAll() {
+            if (currentCenterFilter || currentSearchFilter) return;
+            const allFilterTypes = ['unad', 'centro', 'redExterna', 'redInterna', 'Sector Público', 'Academia', 'Sociedad Civil', 'Empresa'];
+            allFilterTypes.forEach(filterType => {
+                activeFilters.add(filterType);
+                const button = document.querySelector(`[data-filter="${filterType}"]`);
+                if (button) button.classList.add('active');
+            });
+            updateCounters();
+            updateNetworkVisualization();
+            updateInfoPanel();
+        }
+
+        function deactivateAll() {
+            activeFilters.clear();
+            document.querySelectorAll('.toggle-btn').forEach(button => {
+                button.classList.remove('active');
+            });
+            updateCounters();
+            updateNetworkVisualization();
+            updateInfoPanel();
+        }
+
+        function toggleStructure() {
+            if (currentCenterFilter || currentSearchFilter) return;
+            deactivateAll();
+            ['unad', 'centro', 'redExterna', 'redInterna'].forEach(filterType => {
+                activeFilters.add(filterType);
+                const button = document.querySelector(`[data-filter="${filterType}"]`);
+                if (button) button.classList.add('active');
+            });
+            updateCounters();
+            updateNetworkVisualization();
+            updateInfoPanel();
+        }
+
+        function toggleActors() {
+            if (currentCenterFilter || currentSearchFilter) return;
+            deactivateAll();
+            ['Sector Público', 'Academia', 'Sociedad Civil', 'Empresa'].forEach(filterType => {
+                activeFilters.add(filterType);
+                const button = document.querySelector(`[data-filter="${filterType}"]`);
+                if (button) button.classList.add('active');
+            });
+            updateCounters();
+            updateNetworkVisualization();
+            updateInfoPanel();
+        }
+
+        // NUEVO: Funciones para la vista de prospectiva
+        function toggleProspectiveNetworks() {
+            if (currentCenterFilter || currentSearchFilter) return;
+
+            deactivateAll();
+            // Activar filtros para mostrar el contexto de las redes prospectivas
+            const filtersToShow = ['unad', 'centro', 'redExterna', 'redInterna', 'redProspectiva'];
+            filtersToShow.forEach(filterType => {
+                activeFilters.add(filterType);
+                // Activar visualmente los botones de filtro existentes
+                const button = document.querySelector(`[data-filter="${filterType}"]`);
+                if (button) button.classList.add('active');
+            });
+
+            updateCounters();
+            updateNetworkVisualization();
+            updateInfoPanelWithProspective(); // Usar un panel de info específico
+        }
+
+        function updateInfoPanelWithProspective() {
+            const panel = document.getElementById('infoPanel');
+            const content = document.getElementById('infoPanelContent');
+            const infoContent = `
+                <h3 class="text-xl font-bold text-pink-800 mb-3">🔮 Vista Prospectiva PATRIA</h3>
+                <p class="text-gray-700 mb-4">Explorando futuras conexiones y sinergias potenciales. Estas redes y aristas representan oportunidades de crecimiento y colaboración para el territorio.</p>
+                <div class="bg-gradient-to-r from-pink-50 to-rose-50 p-4 rounded-lg border border-pink-200">
+                    <h4 class="font-semibold text-pink-800 mb-2">Elementos a Futuro</h4>
+                    <p class="text-pink-700 text-sm">Los nodos en forma de <strong>estrella (⭐)</strong> son nuevas redes propuestas. Las <strong>conexiones punteadas de color rosa</strong> son vínculos estratégicos potenciales entre redes existentes y futuras.</p>
+                </div>
+            `;
+            content.innerHTML = infoContent;
+            panel.classList.add('active');
+        }
+
+        // Función para inicializar PATRIA con navegación avanzada
+        function initializePATRIAWithAdvancedNavigation() {
+            const container = document.getElementById('networkCanvas');
+            const loadingIndicator = document.getElementById('loadingIndicator');
+            try {
+                // Crear estructura PATRIA con mejoras visuales
+                const { nodes, edges } = createTotalConnectionsNetworkStructure();
+                allNodes = nodes;
+                allEdges = edges;
+
+                visData = {
+                    nodes: new vis.DataSet([]), // Empezar vacío
+                    edges: new vis.DataSet([])
+                };
+
+                const options = {
+                    nodes: {
+                        shape: 'dot',
+                        borderWidth: 2,
+                        font: { strokeWidth: 2, strokeColor: '#ffffff' }
+                    },
+                    edges: {
+                        color: { color: '#a0aec0', highlight: '#3b82f6' },
+                        smooth: { type: 'continuous', roundness: 0.3 }
+                    },
+                    physics: {
+                        forceAtlas2Based: {
+                            gravitationalConstant: -150,
+                            centralGravity: 0.01,
+                            springLength: 220,
+                            springConstant: 0.06,
+                            damping: 0.9,
+                            avoidOverlap: 2
+                        },
+                        solver: 'forceAtlas2Based',
+                        stabilization: { iterations: 300 }
+                    },
+                    interaction: {
+                        navigationButtons: true,
+                        keyboard: true,
+                        hover: true
+                    }
+                };
+
+                network = new vis.Network(container, visData, options);
+
+                // Click en nodos activa filtro correspondiente
+                network.on("click", function(params) {
+                    if (params.nodes.length > 0) {
+                        const nodeId = params.nodes[0];
+                        const node = allNodes.find(n => n.id === nodeId);
+                        if (node) {
+                            const filterType = node.sector || node.group;
+                            if (!activeFilters.has(filterType) && !currentCenterFilter && !currentSearchFilter) {
+                                toggleFilter(filterType);
+                            }
+                        }
+                    }
+                });
+
+                setTimeout(() => {
+                    loadingIndicator.style.display = 'none';
+                    // Verificar PATRIA automáticamente
+                    verifyTotalConnections();
+                }, 3000);
+
+                console.log(`✅ PATRIA con logo SVG inicializado correctamente:`);
+                console.log(`   📊 ${allNodes.length} nodos totales`);
+                console.log(`   🔗 ${allEdges.length} conexiones totales`);
+
+            } catch (error) {
+                console.error("❌ Error inicializando PATRIA:", error);
+                loadingIndicator.innerHTML = `
+                    <div class="text-center text-red-600">
+                        <div class="text-4xl mb-4">⚠️</div>
+                        <p class="font-medium">Error al cargar PATRIA</p>
+                        <p class="text-sm">${error.message}</p>
+                    </div>
+                `;
+            }
+        }
+        
+        // Generar estadísticas MEJORADAS PATRIA
+        function generatePATRIAStats() {
+            const totalActores = DATOS_REALES_COMPLETOS.reduce((sum, red) => sum + red.actores.length, 0);
+            const totalRedesInternas = [...new Set(DATOS_REALES_COMPLETOS.flatMap(red => red.redes_internas))].length;
+            const centroStats = Object.entries(centerNetworks).map(([center, networks]) => ({
+                center,
+                networkCount: networks.length,
+                actorCount: networks.reduce((sum, net) => sum + net.actores.length, 0)
+            }));
+
+            return `
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                    <div class="bg-gradient-to-br from-blue-50 to-blue-100 p-6 rounded-xl">
+                        <h4 class="font-bold text-blue-800 mb-3">🧠 PATRIA - Red Completa</h4>
+                        <p><strong>Total Nodos:</strong> ${connectionStats.totalNodes}</p>
+                        <p><strong>Total Conexiones:</strong> ${connectionStats.totalEdges}</p>
+                        <p><strong>Redes Externas:</strong> ${connectionStats.redExternaNodes}</p>
+                        <p><strong>Redes Internas (Existentes):</strong> ${connectionStats.redInternaNodes}</p>
+                        <p><strong>Actores Externos:</strong> ${connectionStats.actorNodes}</p>
+                        <p><strong>Redes en Prospectiva (Nuevas):</strong> ${connectionStats.redProspectivaNodes}</p>
+                        <p><strong>Aristas Prospectivas:</strong> ${connectionStats.prospectiveEdges || 0}</p>
+                    </div>
+                    <div class="bg-gradient-to-br from-green-50 to-green-100 p-6 rounded-xl">
+                        <h4 class="font-bold text-green-800 mb-3">🏢 Centros Territoriales</h4>
+                        ${centroStats.map(({center, networkCount, actorCount}) => 
+                             `<p><strong>${center}:</strong> ${networkCount}R, ${actorCount}A</p>`
+                        ).join('')}
+                    </div>
+                    <div class="bg-gradient-to-br from-purple-50 to-purple-100 p-6 rounded-xl">
+                        <h4 class="font-bold text-purple-800 mb-3">🔍 IA y Búsqueda</h4>
+                        <p><strong>Elementos IA:</strong> ${searchIndex.length}</p>
+                        <p><strong>Redes Externas:</strong> ${searchIndex.filter(i => i.type === 'red_externa').length}</p>
+                        <p><strong>Actores:</strong> ${searchIndex.filter(i => i.type === 'actor').length}</p>
+                        <p><strong>Redes Internas:</strong> ${searchIndex.filter(i => i.type === 'red_interna').length}</p>
+                    </div>
+                     <div class="bg-gradient-to-br from-amber-50 to-amber-100 p-6 rounded-xl">
+                        <h4 class="font-bold text-amber-800 mb-3">📊 Estado Actual</h4>
+                        <p><strong>Filtros Activos:</strong> ${activeFilters.size}</p>
+                        <p><strong>Nodos Visibles:</strong> ${visData.nodes.length}</p>
+                        <p><strong>Conexiones Visibles:</strong> ${visData.edges.length}</p>
+                        <p><strong>Selección Específica:</strong> ${ (currentCenterFilter || currentSearchFilter?.name) ? (currentCenterFilter || currentSearchFilter.name) : 'Ninguna'}</p>
+                    </div>
+                </div>
+            `;
+        }
+        
+        // Event Listeners
+        document.addEventListener('DOMContentLoaded', function() {
+            // Inicializar PATRIA con navegación avanzada
+            initializeAdvancedNavigation();
+            // Inicializar red PATRIA
+            initializePATRIAWithAdvancedNavigation();
+
+            document.getElementById('centerViewBtn').addEventListener('click', function() {
+                if (network) {
+                    network.fit({ animation: { duration: 1000 } });
+                }
+            });
+
+            document.getElementById('togglePhysicsBtn').addEventListener('click', function() {
+                if (network) {
+                    physicsEnabled = !physicsEnabled;
+                    network.setOptions({ physics: { enabled: physicsEnabled } });
+                    this.textContent = physicsEnabled ? '⚡ Desactivar Física' : '⚡ Activar Física';
+                }
+            });
+
+            document.getElementById('showStatsBtn').addEventListener('click', function() {
+                document.getElementById('statsContent').innerHTML = generatePATRIAStats();
+                document.getElementById('statsModal').classList.add('active');
+            });
+
+            document.getElementById('closeModalBtn').addEventListener('click', function() {
+                document.getElementById('statsModal').classList.remove('active');
+            });
+            
+            document.getElementById('statsModal').addEventListener('click', function() {
+                this.classList.remove('active');
+            });
+            
+            document.querySelector('.modal-content').addEventListener('click', function(e) {
+                e.stopPropagation();
+            });
+        });
+
+        // Funciones globales
+        window.toggleFilter = toggleFilter;
+        window.activateAll = activateAll;
+        window.deactivateAll = deactivateAll;
+        window.toggleStructure = toggleStructure;
+        window.toggleActors = toggleActors;
+        window.verifyTotalConnections = verifyTotalConnections;
+        window.selectCenter = selectCenter;
+        window.selectSearchResult = selectSearchResult;
+        window.clearSpecificSelection = clearSpecificSelection;
+        window.toggleProspectiveNetworks = toggleProspectiveNetworks; // Exponer nueva función
+
+        console.log("🧠 PATRIA - Sistema completo con logo SVG profesional inicializado");
+    </script>
+<script type="module" src="/index.tsx"></script>
+</body>
+</html>
